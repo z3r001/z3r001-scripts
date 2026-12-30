@@ -1,0 +1,297 @@
+/* ===================================================================================
+ * ui/js/Core — starea, referințele DOM și uneltele mărunte folosite de toți
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ * =================================================================================== */
+
+// Seriile de pe grafic nu au voie să folosească roșu, galben sau portocaliu: alea înseamnă
+// „picat”, „lent”, „SSL”. Un site colorat întâmplător în galben ar arăta mereu ca o problemă.
+const SERIES_PALETTE = ["#38BDF8", "#2DD4BF", "#F472B6", "#A3E635", "#60A5FA", "#94A3B8"];
+
+const CATEGORY_BADGE = { down: "down", ssl: "ssl", content: "content", up: "ok" };
+const CATEGORY_LABEL_KEY = { down: "badge.down", ssl: "badge.ssl", content: "badge.content" };
+
+const state = {
+  data: null,
+  activeTab: "dashboard",
+  chartFilter: "ALL",
+  editingIndex: -1,
+  pendingDeleteIndex: -1,
+  pendingResetConfirm: false,
+  autoRefreshEnabled: false,
+  autoRefreshTimer: null,
+  chartPoints: [],
+  calendarDirty: false,
+  mailDirty: false,
+  hooksDirty: false,
+  hookRows: [],
+  cwMeta: { max: 10, methods: [], fields: [] },
+  cwHooks: [],
+  dcDirty: false,
+  gcDirty: false,
+  foldOff: true,
+  unfolded: new Set(),
+  monDirty: false,
+  pointerFrame: 0,
+  theme: "dark"
+};
+
+const $ = id => document.getElementById(id);
+
+const el = {
+  serverClock: $("server-clock"),
+  tabDashboard: $("tab-dashboard"),
+  tabConfig: $("tab-config"),
+  panelDashboard: $("panel-dashboard"),
+  panelConfig: $("panel-config"),
+  langSelect: $("lang-select"),
+  btnAutoRefresh: $("btn-auto-refresh"),
+  btnTheme: $("btn-theme"),
+  btnRefresh: $("btn-refresh"),
+  btnRunNow: $("btn-run-now"),
+  btnJumpAdd: $("btn-jump-add"),
+  hero: $("hero"),
+  heroTitle: $("hero-title"),
+  heroSub: $("hero-sub"),
+  heroGlyph: $("hero-glyph"),
+  kpiUptime: $("kpi-uptime"),
+  kpiUptimeMeta: $("kpi-uptime-meta"),
+  kpiOnline: $("kpi-online"),
+  kpiOnlineMeta: $("kpi-online-meta"),
+  kpiLatency: $("kpi-latency"),
+  kpiLatencyMeta: $("kpi-latency-meta"),
+  kpiEngineStatus: $("kpi-engine-status"),
+  kpiEngineMeta: $("kpi-engine-meta"),
+  chartFilterPills: $("chart-filter-pills"),
+  chartShell: $("chart-shell"),
+  latencySvg: $("latency-svg"),
+  chartSummary: $("chart-summary"),
+  chartTooltip: $("chart-tooltip"),
+  targetsCardsGrid: $("targets-cards-grid"),
+  auditTableBody: $("audit-table-body"),
+  configTargetsList: $("config-targets-list"),
+  btnNewTarget: $("btn-new-target"),
+  editorHeading: $("editor-heading"),
+  btnCancelEdit: $("btn-cancel-edit"),
+  targetForm: $("target-form"),
+  fName: $("f-name"),
+  fUrl: $("f-url"),
+  fCodes: $("f-codes"),
+  fInterval: $("f-interval"),
+  fExpectedBody: $("f-expected-body"),
+  fForbiddenBody: $("f-forbidden-body"),
+  fEnabled: $("f-enabled"),
+  fSsl: $("f-ssl"),
+  fRedirects: $("f-redirects"),
+  btnSaveTarget: $("btn-save-target"),
+  tgStatusBadge: $("tg-status-badge"),
+  telegramForm: $("telegram-form"),
+  tgToken: $("tg-token"),
+  tgTokenHint: $("tg-token-hint"),
+  btnToggleToken: $("btn-toggle-token"),
+  tgChat: $("tg-chat"),
+  btnSaveTg: $("btn-save-tg"),
+  btnTestTg: $("btn-test-tg"),
+  calStatusBadge: $("cal-status-badge"),
+  calendarForm: $("calendar-form"),
+  calEnabled: $("cal-enabled"),
+  calMode: $("cal-mode"),
+  calTargetHint: $("cal-target-hint"),
+  calCustomBox: $("cal-custom-box"),
+  calCustomId: $("cal-custom-id"),
+  btnSaveCal: $("btn-save-cal"),
+  btnTestCal: $("btn-test-cal"),
+  mailStatusBadge: $("mail-status-badge"),
+  mailForm: $("mail-form"),
+  mailEnabled: $("mail-enabled"),
+  mailHistory: $("mail-history"),
+  mailHistoryHint: $("mail-history-hint"),
+  mailTo: $("mail-to"),
+  btnSaveMail: $("btn-save-mail"),
+  btnTestMail: $("btn-test-mail"),
+  hookStatusBadge: $("hook-status-badge"),
+  hookForm: $("hook-form"),
+  hookEnabled: $("hook-enabled"),
+  hookRows: $("hook-rows"),
+  btnAddHook: $("btn-add-hook"),
+  hookSecret: $("hook-secret"),
+  hookSecretHint: $("hook-secret-hint"),
+  btnSaveHooks: $("btn-save-hooks"),
+  btnTestHooks: $("btn-test-hooks"),
+  dcStatusBadge: $("dc-status-badge"),
+  dcForm: $("dc-form"),
+  dcEnabled: $("dc-enabled"),
+  dcSilent: $("dc-silent"),
+  dcUrl: $("dc-url"),
+  dcUrlHint: $("dc-url-hint"),
+  dcMention: $("dc-mention"),
+  dcMentionIdBox: $("dc-mention-id-box"),
+  dcMentionId: $("dc-mention-id"),
+  dcThread: $("dc-thread"),
+  dcDupHint: $("dc-dup-hint"),
+  gcStatusBadge: $("gc-status-badge"),
+  gcForm: $("gc-form"),
+  gcEnabled: $("gc-enabled"),
+  gcThread: $("gc-thread"),
+  gcUrl: $("gc-url"),
+  gcUrlHint: $("gc-url-hint"),
+  gcDupHint: $("gc-dup-hint"),
+  btnSaveGc: $("btn-save-gc"),
+  btnTestGc: $("btn-test-gc"),
+  btnSaveDc: $("btn-save-dc"),
+  btnTestDc: $("btn-test-dc"),
+  cwStatusBadge: $("cw-status-badge"),
+  cwList: $("cw-list"),
+  cwEmpty: $("cw-empty"),
+  btnAddCw: $("btn-add-cw"),
+  cwItemTemplate: $("cw-item-template"),
+  appVersion: $("app-version"),
+  triggerBadge: $("trigger-badge"),
+  btnToggleTrigger: $("btn-toggle-trigger"),
+  monitorSummary: $("monitor-summary"),
+  linkQuickSettings: $("link-quick-settings"),
+  monForm: $("mon-form"),
+  foldOffSwitch: $("fold-off"),
+  aboutToggle: $("about-toggle"),
+  aboutMore: $("about-more"),
+  monTimeout: $("mon-timeout"),
+  monRetries: $("mon-retries"),
+  btnSaveMon: $("btn-save-mon"),
+  btnExportJson: $("btn-export-json"),
+  btnToggleImport: $("btn-toggle-import"),
+  importBox: $("import-box"),
+  importJsonText: $("import-json-text"),
+  btnApplyImport: $("btn-apply-import"),
+  btnResetStates: $("btn-reset-states"),
+  toast: $("toast")
+};
+
+let toastTimer = null;
+
+function showToast(message, isError) {
+  el.toast.textContent = String(message || "");
+  el.toast.classList.toggle("is-error", Boolean(isError));
+  el.toast.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.toast.hidden = true; }, 4200);
+}
+
+function errText(err) {
+  return (err && err.message) || String(err);
+}
+
+/**
+ * Butoanele își țin eticheta ca cheie de traducere (data-i18n), nu ca text.
+ * Așa „ocupat” → „liber” revine la textul corect chiar dacă între timp s-a schimbat limba.
+ */
+function setButtonBusy(button, busy, busyKey) {
+  if (!button) return;
+  button.disabled = busy;
+  button.setAttribute("aria-busy", busy ? "true" : "false");
+  if (busy && busyKey) {
+    button.textContent = t(busyKey);
+  } else if (!busy) {
+    const key = button.getAttribute("data-i18n");
+    if (key) button.textContent = t(key);
+  }
+}
+
+/** Schimbă cheia unui element și îl re-traduce pe loc. */
+function setKey(node, key) {
+  node.setAttribute("data-i18n", key);
+  node.textContent = t(key);
+}
+
+/** Apel la server cu buton ocupat + toast de eroare: tiparul repetat de 15 ori, scris o dată. */
+function callApi(method, args, opts) {
+  const o = opts || {};
+  if (o.button) setButtonBusy(o.button, true, o.busyKey || "ui.busy.saving");
+  const runner = google.script.run
+    .withSuccessHandler(res => {
+      if (o.button) setButtonBusy(o.button, false);
+      if (o.onOk) o.onOk(res);
+    })
+    .withFailureHandler(err => {
+      if (o.button) setButtonBusy(o.button, false);
+      if (o.onFail) o.onFail(err);
+      else showToast(errText(err), true);
+    });
+  // runner[method](...) și nu .apply(null): runner-ul Google își vrea `this`.
+  runner[method](...(args || []));
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  const isDash = tabName === "dashboard";
+  // Butoane într-un <nav>, nu taburi ARIA: aria-current spune cititorului de ecran unde ești.
+  if (isDash) { el.tabDashboard.setAttribute("aria-current", "page"); el.tabConfig.removeAttribute("aria-current"); }
+  else { el.tabConfig.setAttribute("aria-current", "page"); el.tabDashboard.removeAttribute("aria-current"); }
+  el.panelDashboard.hidden = !isDash;
+  el.panelConfig.hidden = isDash;
+}
+
+// Iconița spune starea și fără culoare: daltoniștii văd un X, nu doar „un roșu”.
+// SVG_NS vine din ui/js/Chart (toate modulele împart același scope global).
+const BADGE_ICON = { ok: "online", down: "offline", ssl: "shield", content: "warning", warn: "warning" };
+
+function makeIcon(name, className) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", className || "wm-icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG_NS, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+function fillBadge(node, text, variant) {
+  clearNode(node);
+  const icon = BADGE_ICON[variant];
+  if (icon) {
+    node.appendChild(makeIcon(icon, "badge-icon"));
+  } else {
+    const dot = document.createElement("span");
+    dot.className = "badge-dot";
+    node.appendChild(dot);
+  }
+  node.appendChild(document.createTextNode(text));
+}
+
+function createBadge(text, variant) {
+  const span = document.createElement("span");
+  span.className = `badge badge-${variant}`;
+  fillBadge(span, text, variant);
+  return span;
+}
+
+function setBadge(node, text, variant) {
+  node.className = `badge badge-${variant}`;
+  node.removeAttribute("data-i18n");
+  fillBadge(node, text, variant);
+}
+
+function clearNode(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function makeButton(label, className, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = className;
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function getTargetColor(targetName) {
+  const targets = (state.data && state.data.targets) || [];
+  const idx = targets.findIndex(x => x.name === targetName);
+  return SERIES_PALETTE[(idx < 0 ? 0 : idx) % SERIES_PALETTE.length];
+}
+
+/** Eticheta tipului de eroare din jurnal: codul neutru (TIMEOUT...) devine text în limba curentă. */
+function errorLabel(code) {
+  if (!code || code === "-") return t("badge.down");
+  const key = `err.${code}.label`;
+  const txt = t(key);
+  return txt === key ? code : txt;
+}

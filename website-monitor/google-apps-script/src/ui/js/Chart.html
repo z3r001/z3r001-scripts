@@ -1,0 +1,238 @@
+/* ===================================================================================
+ * ui/js/Chart — graficul timpului de răspuns (SVG desenat de mână, zero biblioteci)
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ *
+ * De ce fără Chart.js: 200 KB pentru o linie și câteva puncte e taxă pe fiecare deschidere
+ * a panoului, iar CSP-ul Apps Script ar mai cere și un CDN extern. SVG-ul e gata în 2 ms.
+ * =================================================================================== */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const CHART_W = 920;
+const CHART_H = 250;
+
+function svgNode(tag, attrs) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+  return n;
+}
+
+function renderChartFilters(targets) {
+  clearNode(el.chartFilterPills);
+  const options = [{ id: "ALL", label: t("chart.all"), color: null }].concat(
+    targets.map((x, idx) => ({ id: x.name, label: x.name, color: SERIES_PALETTE[idx % SERIES_PALETTE.length] }))
+  );
+
+  for (const opt of options) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pill-btn";
+    btn.setAttribute("aria-pressed", state.chartFilter === opt.id ? "true" : "false");
+    if (opt.color) {
+      const swatch = document.createElement("span");
+      swatch.className = "series-swatch";
+      swatch.style.backgroundColor = opt.color;
+      btn.appendChild(swatch);
+    }
+    btn.appendChild(document.createTextNode(opt.label));
+    btn.addEventListener("click", () => {
+      state.chartFilter = opt.id;
+      renderChartFilters(targets);
+      renderLatencyChart();
+    });
+    el.chartFilterPills.appendChild(btn);
+  }
+}
+
+function collectChartPoints() {
+  let pts = (state.data.history || []).filter(h => {
+    if (state.chartFilter !== "ALL" && h.target !== state.chartFilter) return false;
+    return Number(h.responseTime) > 0 || h.status === "UNAVAILABLE";
+  });
+  if (pts.length > 0) return pts;
+
+  // Fără foaie de calcul nu avem istoric: arătăm măcar ultima măsurătoare a fiecărui site.
+  return (state.data.targets || [])
+    .filter(x => state.chartFilter === "ALL" || x.name === state.chartFilter)
+    .filter(x => x.state && (x.state.responseTime > 0 || x.state.lastCheckMs > 0))
+    .map(x => ({
+      timestamp: x.state.lastCheckTime,
+      target: x.name,
+      status: x.state.status,
+      httpCode: x.state.httpCode,
+      responseTime: x.state.responseTime
+    }));
+}
+
+function renderLatencyChart() {
+  const svg = el.latencySvg;
+  clearNode(svg);
+  el.chartTooltip.hidden = true;
+  state.chartPoints = [];
+  el.chartSummary.textContent = "";
+  if (!state.data) return;
+
+  const rawPoints = collectChartPoints();
+  // Graficul e un desen; cine folosește cititorul de ecran primește aceleași puncte spuse în cuvinte.
+  el.chartSummary.textContent = rawPoints.length
+    ? t("chart.summary", {
+        list: rawPoints.map(p => {
+          const up = p.status === "OPERATIONAL";
+          // Un site care n-a răspuns deloc nu are cod și nici timp; „cod —, 0 ms” ar suna ca o măsurătoare.
+          const measured = up || p.httpCode ? `, ${t("chart.code", { code: p.httpCode || "—", ms: p.responseTime })}` : "";
+          return `${p.target}, ${up ? t("chart.up") : t("chart.down")}${measured}, ${p.timestamp}`;
+        }).join("; ")
+      })
+    : t("chart.empty");
+  const padL = 56, padR = 24, padT = 24, padB = 34;
+  const plotW = CHART_W - padL - padR;
+  const plotH = CHART_H - padT - padB;
+
+  if (rawPoints.length === 0) {
+    const txt = svgNode("text", {
+      x: CHART_W / 2, y: CHART_H / 2, "text-anchor": "middle",
+      fill: "var(--color-text-secondary)", "font-size": 13
+    });
+    txt.textContent = t("chart.empty");
+    svg.appendChild(txt);
+    return;
+  }
+
+  const maxMs = Math.max(200, ...rawPoints.map(p => Number(p.responseTime) || 0));
+  const yMax = Math.ceil(maxMs * 1.18 / 50) * 50;
+
+  [0, 0.5, 1].forEach(ratio => {
+    const y = padT + plotH - ratio * plotH;
+    svg.appendChild(svgNode("line", {
+      x1: padL, x2: CHART_W - padR, y1: y, y2: y,
+      stroke: "var(--color-border)", "stroke-dasharray": ratio === 0 ? "none" : "4 4"
+    }));
+    const label = svgNode("text", {
+      x: padL - 8, y: y + 4, "text-anchor": "end", fill: "var(--color-text-muted)",
+      "font-family": "var(--font-mono)", "font-size": 11
+    });
+    label.textContent = `${Math.round(ratio * yMax)}ms`;
+    svg.appendChild(label);
+  });
+
+  const coords = rawPoints.map((pt, idx) => {
+    const x = rawPoints.length === 1 ? padL + plotW / 2 : padL + (idx / (rawPoints.length - 1)) * plotW;
+    const val = Math.max(0, Number(pt.responseTime) || 0);
+    return { x, y: padT + plotH - (val / yMax) * plotH, raw: pt, seriesColor: getTargetColor(pt.target) };
+  });
+  state.chartPoints = coords;
+
+  // Grupăm pe site, ca să nu tragem linii false între domenii diferite în modul „toate”.
+  const byTarget = new Map();
+  coords.forEach(c => {
+    if (!byTarget.has(c.raw.target)) byTarget.set(c.raw.target, []);
+    byTarget.get(c.raw.target).push(c);
+  });
+
+  byTarget.forEach((series, name) => {
+    if (series.length < 2) return;
+    const stroke = state.chartFilter === "ALL" ? getTargetColor(name) : "var(--color-accent)";
+    const poly = series.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    if (byTarget.size === 1) {
+      const base = padT + plotH;
+      // Gradient vertical: plin sub vârfuri, transparent la bază. Arată „volumul” timpului de răspuns.
+      const defs = svgNode("defs", {});
+      const grad = svgNode("linearGradient", { id: "wm-area", x1: 0, y1: 0, x2: 0, y2: 1 });
+      grad.appendChild(svgNode("stop", { offset: "0%", "stop-color": stroke, "stop-opacity": 0.32 }));
+      grad.appendChild(svgNode("stop", { offset: "100%", "stop-color": stroke, "stop-opacity": 0 }));
+      defs.appendChild(grad);
+      svg.appendChild(defs);
+      svg.appendChild(svgNode("polygon", {
+        points: `${series[0].x.toFixed(1)},${base} ${poly} ${series[series.length - 1].x.toFixed(1)},${base}`,
+        fill: "url(#wm-area)"
+      }));
+    }
+    svg.appendChild(svgNode("polyline", {
+      points: poly, fill: "none", stroke: stroke, "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round",
+      class: "chart-line"
+    }));
+    // Ultima măsurătoare are un inel care bate: „aici suntem acum”.
+    const last = series[series.length - 1];
+    svg.appendChild(svgNode("circle", { cx: last.x.toFixed(1), cy: last.y.toFixed(1), r: 4, fill: stroke, class: "chart-now" }));
+  });
+
+  svg.appendChild(svgNode("line", {
+    id: "chart-crosshair", y1: padT, y2: padT + plotH,
+    stroke: "var(--color-text-muted)", "stroke-dasharray": "3 3", visibility: "hidden"
+  }));
+
+  coords.forEach((c, idx) => {
+    const isDown = c.raw.status !== "OPERATIONAL";
+    const isSlow = Number(c.raw.responseTime) > 1500;
+    const color = isDown ? "var(--color-danger)"
+      : (isSlow ? "var(--color-warn)" : (byTarget.size > 1 ? c.seriesColor : "var(--color-accent)"));
+    const circle = svgNode("circle", {
+      cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: coords.length > 45 ? 3.2 : 4.6,
+      fill: color, stroke: "var(--color-bg-surface)", "stroke-width": 1.4
+    });
+    circle.style.cursor = "pointer";
+    circle.addEventListener("mouseenter", () => showChartPointTooltip(idx));
+    circle.addEventListener("click", () => showChartPointTooltip(idx));
+    svg.appendChild(circle);
+  });
+
+  const axisLabel = (x, anchor, text) => {
+    const n = svgNode("text", {
+      x: x, y: CHART_H - 10, "text-anchor": anchor, fill: "var(--color-text-muted)",
+      "font-family": "var(--font-mono)", "font-size": 10
+    });
+    n.textContent = String(text || "").slice(5, 16);
+    svg.appendChild(n);
+  };
+  axisLabel(padL, "start", rawPoints[0].timestamp);
+  if (rawPoints.length > 1) axisLabel(CHART_W - padR, "end", rawPoints[rawPoints.length - 1].timestamp);
+}
+
+function snapChartPointer(clientX) {
+  if (!state.chartPoints.length) return;
+  const rect = el.chartShell.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  const svgX = ((clientX - rect.left) / rect.width) * CHART_W;
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < state.chartPoints.length; i++) {
+    const d = Math.abs(state.chartPoints[i].x - svgX);
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  showChartPointTooltip(best);
+}
+
+function showChartPointTooltip(index) {
+  const pt = state.chartPoints[index];
+  if (!pt) return;
+
+  const crosshair = document.getElementById("chart-crosshair");
+  if (crosshair) {
+    crosshair.setAttribute("x1", pt.x.toFixed(1));
+    crosshair.setAttribute("x2", pt.x.toFixed(1));
+    crosshair.setAttribute("visibility", "visible");
+  }
+
+  clearNode(el.chartTooltip);
+  const line = (text, cls, style) => {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    if (style) Object.assign(d.style, style);
+    d.textContent = text;
+    el.chartTooltip.appendChild(d);
+  };
+  line(`${pt.raw.target} · ${pt.raw.status === "OPERATIONAL" ? t("chart.up") : t("chart.down")}`, "", { fontWeight: "700" });
+  line(pt.raw.timestamp, "tabular", { color: "var(--color-text-secondary)" });
+  line(t("chart.code", { code: pt.raw.httpCode || "—", ms: pt.raw.responseTime }), "tabular", { marginTop: "4px" });
+
+  const shellRect = el.chartShell.getBoundingClientRect();
+  const leftPx = (pt.x / CHART_W) * shellRect.width;
+  el.chartTooltip.style.left = `${Math.min(Math.max(12, leftPx - 92), Math.max(12, shellRect.width - 205))}px`;
+  el.chartTooltip.style.top = "12px";
+  el.chartTooltip.hidden = false;
+}
+
+function hideChartPointer() {
+  el.chartTooltip.hidden = true;
+  const crosshair = document.getElementById("chart-crosshair");
+  if (crosshair) crosshair.setAttribute("visibility", "hidden");
+}

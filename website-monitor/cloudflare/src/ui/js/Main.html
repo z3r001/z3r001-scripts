@@ -1,0 +1,265 @@
+/* ===================================================================================
+ * ui/js/Main — legăturile: date → randare, butoane → acțiuni, pornirea paginii
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ * =================================================================================== */
+
+function applyDashboardPayload(payload) {
+  state.data = payload;
+  state.pendingDeleteIndex = -1;
+  el.serverClock.removeAttribute("data-i18n");
+  el.serverClock.textContent = t("ui.updatedAt", { t: String(payload.serverTime).slice(11, 19) });
+  el.appVersion.textContent = payload.version ? `v${payload.version}` : "";
+
+  renderKpis(payload);
+  renderChartFilters(payload.targets || []);
+  renderLatencyChart();
+  renderTargetCards(payload.targets || []);
+  renderAuditTable(payload.history || []);
+  renderConfigView(payload);
+}
+
+function loadDashboard(silent) {
+  callApi("apiGetDashboardData", [], {
+    button: silent ? null : el.btnRefresh,
+    busyKey: "ui.busy.loading",
+    onOk: applyDashboardPayload,
+    onFail: err => showToast(t("ui.toast.loadFail", { msg: errText(err) }), true)
+  });
+}
+
+/* ---------- Temă și auto-refresh ---------- */
+
+// localStorage poate arunca în iframe-ul sandbox al Apps Script (cookies terțe blocate): try/catch, mereu.
+function storeGet(key) {
+  try { return window.localStorage.getItem(key); } catch (e) { return null; }
+}
+function storeSet(key, value) {
+  try { window.localStorage.setItem(key, value); } catch (e) { /* fără memorie, fără supărare */ }
+}
+
+function applyTheme(theme) {
+  state.theme = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", state.theme);
+  setKey(el.btnTheme, state.theme === "dark" ? "ui.theme.dark" : "ui.theme.light");
+}
+
+function toggleTheme() {
+  applyTheme(state.theme === "dark" ? "light" : "dark");
+  storeSet("wm.theme", state.theme);
+  if (state.data) renderLatencyChart();
+}
+
+function toggleAutoRefresh() {
+  state.autoRefreshEnabled = !state.autoRefreshEnabled;
+  el.btnAutoRefresh.setAttribute("aria-pressed", state.autoRefreshEnabled ? "true" : "false");
+  setKey(el.btnAutoRefresh, state.autoRefreshEnabled ? "ui.auto.on" : "ui.auto.off");
+  if (state.autoRefreshTimer) {
+    clearInterval(state.autoRefreshTimer);
+    state.autoRefreshTimer = null;
+  }
+  if (state.autoRefreshEnabled) {
+    state.autoRefreshTimer = setInterval(() => {
+      // Nu întrerupem omul cât editează în Setări sau când tab-ul browserului e ascuns.
+      if (!document.hidden && state.activeTab === "dashboard") loadDashboard(true);
+    }, 60000);
+    showToast(t("ui.auto.toast"));
+  }
+}
+
+/* ---------- Limba ---------- */
+
+function renderLanguagePicker() {
+  clearNode(el.langSelect);
+  (BOOT.languages || []).forEach(l => {
+    const o = document.createElement("option");
+    o.value = l.code;
+    o.textContent = l.name;
+    el.langSelect.appendChild(o);
+  });
+  el.langSelect.value = DICT.lang;
+}
+
+function handleLanguageChange() {
+  const code = el.langSelect.value;
+  el.langSelect.disabled = true;
+  callApi("apiSetLanguage", [code], {
+    onOk: res => {
+      el.langSelect.disabled = false;
+      setDictionary(res.i18n);
+      // Rândurile de webhook se redesenează din stare: textele lor sunt create în JS, nu în markup.
+      applyDashboardPayload(res.dashboard);
+      showToast(t("ui.lang.toast"));
+    },
+    onFail: err => {
+      el.langSelect.disabled = false;
+      el.langSelect.value = DICT.lang;
+      showToast(errText(err), true);
+    }
+  });
+}
+
+/* ---------- Legături ---------- */
+
+/**
+ * Navigarea din Setări: linkurile duc lin la grupă, iar grupa vizibilă e evidențiată.
+ * IntersectionObserver în loc de scroll listener: zero muncă pe firul principal când stai pe loc.
+ */
+function initSettingsNav() {
+  const nav = document.querySelector(".cfg-nav");
+  if (!nav) return;
+  const links = Array.from(nav.querySelectorAll("a[href^='#grp-']"));
+  links.forEach(a => a.addEventListener("click", ev => {
+    ev.preventDefault();
+    const target = document.getElementById(a.getAttribute("href").slice(1));
+    if (target) target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }));
+  if (!("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (!en.isIntersecting) return;
+      links.forEach(a => a.toggleAttribute("aria-current", a.getAttribute("href") === `#${en.target.id}`));
+    });
+  }, { rootMargin: "-30% 0px -60% 0px" });
+  links.forEach(a => {
+    const g = document.getElementById(a.getAttribute("href").slice(1));
+    if (g) io.observe(g);
+  });
+}
+
+function markDirty(nodes, flag) {
+  nodes.forEach(node => {
+    node.addEventListener("input", () => { state[flag] = true; });
+    node.addEventListener("change", () => { state[flag] = true; });
+  });
+}
+
+function bindEvents() {
+  el.tabDashboard.addEventListener("click", () => switchTab("dashboard"));
+  el.tabConfig.addEventListener("click", () => switchTab("config"));
+  el.langSelect.addEventListener("change", handleLanguageChange);
+  el.btnAutoRefresh.addEventListener("click", toggleAutoRefresh);
+  el.btnTheme.addEventListener("click", toggleTheme);
+  el.btnRefresh.addEventListener("click", () => loadDashboard(false));
+  el.btnJumpAdd.addEventListener("click", () => {
+    switchTab("config");
+    resetEditorForm();
+    el.fName.focus();
+  });
+
+  el.btnRunNow.addEventListener("click", () => {
+    callApi("apiRunManualCheck", [], {
+      button: el.btnRunNow,
+      busyKey: "ui.busy.checking",
+      onOk: payload => {
+        applyDashboardPayload(payload);
+        showToast(t("ui.toast.allChecked"));
+      }
+    });
+  });
+
+  // Un singur calcul pe cadru: mousemove vine de 100+ ori pe secundă, ecranul se redesenează de 60.
+  el.chartShell.addEventListener("mousemove", e => {
+    const x = e.clientX;
+    if (state.pointerFrame) cancelAnimationFrame(state.pointerFrame);
+    state.pointerFrame = requestAnimationFrame(() => {
+      state.pointerFrame = 0;
+      snapChartPointer(x);
+    });
+  });
+  el.chartShell.addEventListener("touchstart", e => {
+    if (e.touches && e.touches[0]) snapChartPointer(e.touches[0].clientX);
+  }, { passive: true });
+  el.chartShell.addEventListener("mouseleave", hideChartPointer);
+
+  el.btnNewTarget.addEventListener("click", () => {
+    resetEditorForm();
+    el.fName.focus();
+  });
+  el.btnCancelEdit.addEventListener("click", resetEditorForm);
+  el.targetForm.addEventListener("submit", handleTargetFormSubmit);
+
+  el.btnToggleToken.addEventListener("click", () => {
+    const isPass = el.tgToken.type === "password";
+    el.tgToken.type = isPass ? "text" : "password";
+    setKey(el.btnToggleToken, isPass ? "tg.hide" : "tg.show");
+  });
+  el.telegramForm.addEventListener("submit", handleTelegramSubmit);
+  el.btnTestTg.addEventListener("click", () => {
+    callApi("apiSendTestTelegram", [], {
+      button: el.btnTestTg,
+      busyKey: "ui.busy.sending",
+      onOk: () => showToast(t("tg.testOk"))
+    });
+  });
+
+  el.mailForm.addEventListener("submit", handleMailSubmit);
+  el.btnTestMail.addEventListener("click", handleMailTest);
+  markDirty([el.mailEnabled, el.mailHistory, el.mailTo], "mailDirty");
+  el.mailHistory.addEventListener("change", () => {
+    el.mailHistoryHint.hidden = Boolean(state.data && state.data.email && state.data.email.sheetLinked) || el.mailHistory.value === "attach";
+  });
+
+  el.calendarForm.addEventListener("submit", handleCalendarSubmit);
+  el.btnTestCal.addEventListener("click", handleCalendarTest);
+  markDirty([el.calEnabled, el.calMode, el.calCustomId], "calendarDirty");
+  el.calMode.addEventListener("change", syncCalendarModeUi);
+
+  el.hookForm.addEventListener("submit", handleHookSubmit);
+  el.btnTestHooks.addEventListener("click", handleHookTest);
+  markDirty([el.hookEnabled, el.hookSecret], "hooksDirty");
+  el.btnAddHook.addEventListener("click", () => {
+    if (state.hookRows.length >= (state.hookMax || 5)) return;
+    state.hookRows.push({ preset: (state.hookPresets && state.hookPresets[0]) || "generic", url: "", keep: null, masked: "" });
+    state.hooksDirty = true;
+    renderHookRows();
+    const inputs = el.hookRows.querySelectorAll("input");
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+
+  el.dcForm.addEventListener("submit", handleDiscordSubmit);
+  el.btnTestDc.addEventListener("click", handleDiscordTest);
+  markDirty([el.dcEnabled, el.dcSilent, el.dcUrl, el.dcMention, el.dcMentionId, el.dcThread], "dcDirty");
+  el.dcMention.addEventListener("change", syncDiscordMentionUi);
+
+  el.gcForm.addEventListener("submit", handleGoogleChatSubmit);
+  el.btnTestGc.addEventListener("click", handleGoogleChatTest);
+  markDirty([el.gcEnabled, el.gcThread, el.gcUrl], "gcDirty");
+
+  state.foldOff = storeGet("wm.foldOff") !== "0";
+  el.foldOffSwitch.checked = state.foldOff;
+  el.foldOffSwitch.addEventListener("change", () => {
+    state.foldOff = el.foldOffSwitch.checked;
+    storeSet("wm.foldOff", state.foldOff ? "1" : "0");
+    applyFolding(state.data || {});
+  });
+
+  el.aboutToggle.addEventListener("click", () => {
+    const open = el.aboutMore.hidden;
+    el.aboutMore.hidden = !open;
+    el.aboutToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    setKey(el.aboutToggle, open ? "about.less" : "about.more");
+  });
+
+  el.monForm.addEventListener("submit", handleMonitorSubmit);
+  markDirty([el.monTimeout, el.monRetries, ...el.monForm.querySelectorAll('input[name="mon-interval"]')], "monDirty");
+
+  el.btnAddCw.addEventListener("click", addCustomHookDraft);
+
+  el.btnToggleTrigger.addEventListener("click", handleTriggerToggle);
+  el.btnExportJson.addEventListener("click", handleExport);
+  el.btnToggleImport.addEventListener("click", () => {
+    el.importBox.hidden = !el.importBox.hidden;
+    if (!el.importBox.hidden) el.importJsonText.focus();
+  });
+  el.btnApplyImport.addEventListener("click", handleImport);
+  el.btnResetStates.addEventListener("click", handleReset);
+}
+
+/* ---------- Pornire ---------- */
+
+applyStaticTranslations();
+renderLanguagePicker();
+applyTheme(storeGet("wm.theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+bindEvents();
+initSettingsNav();
+loadDashboard(true);

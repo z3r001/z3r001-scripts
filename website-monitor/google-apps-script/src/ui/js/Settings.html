@@ -1,0 +1,922 @@
+/* ===================================================================================
+ * ui/js/Settings — tab-ul „Setări”: site-uri, editor, canale de alertă, întreținere
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ *
+ * Regula formularelor: cât timp omul scrie într-un card (flag-ul *Dirty), auto-refresh-ul
+ * nu-i suprascrie câmpurile. Altfel, la fiecare minut, i-ar dispărea ce a tastat.
+ * =================================================================================== */
+
+const DEFAULT_FORBIDDEN = "error establishing a database connection, fatal error:, account suspended";
+
+/* ---------- Lista de site-uri ---------- */
+
+function renderConfigTargets(targets) {
+  clearNode(el.configTargetsList);
+  if (targets.length === 0) {
+    const p = document.createElement("p");
+    p.style.color = "var(--color-text-secondary)";
+    p.textContent = t("cfg.sites.empty");
+    el.configTargetsList.appendChild(p);
+    return;
+  }
+
+  targets.forEach((x, idx) => {
+    const row = document.createElement("div");
+    row.className = "config-target-row";
+
+    const info = document.createElement("div");
+    const titleLine = document.createElement("div");
+    titleLine.className = "config-title-line";
+    const strong = document.createElement("strong");
+    strong.textContent = x.name;
+    titleLine.appendChild(strong);
+    titleLine.appendChild(createBadge(x.enabled ? t("ui.common.active") : t("badge.paused"), x.enabled ? "ok" : "muted"));
+    const sub = document.createElement("div");
+    sub.className = "tabular config-sub";
+    sub.textContent = t("cfg.sub", { url: x.url, n: x.pollingIntervalMinutes, ssl: x.validateSsl ? t("cfg.ssl.on") : t("cfg.ssl.off") });
+    info.appendChild(titleLine);
+    info.appendChild(sub);
+
+    const btns = document.createElement("div");
+    btns.className = "config-btns";
+    btns.appendChild(makeButton(x.enabled ? t("cfg.pause") : t("cfg.resume"), "btn btn-sm", () => toggleTargetEnabled(idx)));
+    btns.appendChild(makeButton(t("card.edit"), "btn btn-sm", () => loadTargetIntoEditor(idx)));
+    btns.appendChild(makeButton(
+      state.pendingDeleteIndex === idx ? t("cfg.confirmDelete") : t("cfg.delete"),
+      "btn btn-danger btn-sm",
+      () => handleDeleteTarget(idx)
+    ));
+
+    row.appendChild(info);
+    row.appendChild(btns);
+    el.configTargetsList.appendChild(row);
+  });
+}
+
+function renderConfigView(data) {
+  renderConfigTargets(data.targets || []);
+  renderTelegramCard(data.telegram || {});
+  renderMailCard(data.email || {});
+  renderCalendarCard(data.calendar || {}, data.targets || []);
+  renderHookCard(data.webhooks || { hooks: [], presets: [], max: 5 });
+  renderDiscordCard(data.discord || {}, data.webhooks || { hooks: [] });
+  renderGoogleChatCard(data.googleChat || {}, data.webhooks || { hooks: [] });
+  renderCustomHookCard(data.customHooks || { hooks: [] });
+  applyFolding(data);
+
+  setBadge(el.triggerBadge, data.triggerActive ? t("kpi.eng.on") : t("kpi.eng.off"), data.triggerActive ? "ok" : "warn");
+  setKey(el.btnToggleTrigger, data.triggerActive ? "trg.stop" : "trg.start");
+  el.btnToggleTrigger.className = data.triggerActive ? "btn btn-danger" : "btn btn-primary";
+  // Ritmul verificărilor, în cuvinte, lângă butonul care îl pornește: omul vede ce a ales fără să mai deschidă altă pagină.
+  const m = data.monitor;
+  if (m) {
+    el.monitorSummary.textContent = t("trg.summary", {
+      n: m.intervalMinutes, s: m.fetchTimeoutSeconds, r: m.confirmationRetries, u: m.quota.usedMinutes, b: m.quota.budgetMinutes
+    });
+    if (!state.monDirty) fillMonitorForm(m);
+  }
+  if (data.quickSettingsUrl) {
+    el.linkQuickSettings.href = data.quickSettingsUrl;
+    el.linkQuickSettings.hidden = false;
+  } else {
+    el.linkQuickSettings.hidden = true;
+  }
+}
+
+/* ---------- Serviciile oprite se strâng ----------
+ * Un serviciu e „oprit” doar când nu e nici pornit, nici pe jumătate configurat: unul pornit cu o
+ * adresă lipsă are o problemă de rezolvat, deci rămâne deschis. Ce deschizi tu rămâne deschis
+ * până reîncarci pagina, chiar dacă datele se reîmprospătează între timp.
+ */
+function serviceStates(d) {
+  const any = (x, ...keys) => Boolean(x) && keys.some(k => Boolean(x[k]));
+  return [
+    ["mail-card", any(d.email, "enabled", "wanted")],
+    ["tg-card", any(d.telegram, "configured")],
+    ["dc-card", any(d.discord, "enabled", "wanted")],
+    ["gc-card", any(d.googleChat, "enabled", "wanted")],
+    ["hook-card", any(d.webhooks, "enabled", "wanted")],
+    ["cw-card", Boolean(d.customHooks && (d.customHooks.hooks || []).some(h => h.enabled))],
+    ["cal-card", any(d.calendar, "enabled")]
+  ];
+}
+
+function foldButtonFor(card) {
+  let btn = card.querySelector(":scope > .section-header > .fold-btn");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm fold-btn";
+    btn.setAttribute("aria-controls", card.id);
+    btn.addEventListener("click", () => {
+      if (state.unfolded.has(card.id)) state.unfolded.delete(card.id);
+      else state.unfolded.add(card.id);
+      applyFolding(state.data || {});
+      // După ce se deschide, cititorul de ecran ajunge direct la primul câmp al serviciului.
+      if (state.unfolded.has(card.id)) {
+        const first = card.querySelector("form input, form select, form textarea, .btn-add, button:not(.fold-btn)");
+        if (first) first.focus();
+      }
+    });
+    card.querySelector(":scope > .section-header").appendChild(btn);
+  }
+  return btn;
+}
+
+function applyFolding(d) {
+  el.foldOffSwitch.checked = state.foldOff;
+  serviceStates(d).forEach(([id, on]) => {
+    const card = $(id);
+    if (!card) return;
+    const off = !on;
+    const btn = foldButtonFor(card);
+    const folded = state.foldOff && off && !state.unfolded.has(id);
+    card.classList.toggle("is-folded", folded);
+    btn.hidden = !(state.foldOff && off);
+    btn.setAttribute("aria-expanded", folded ? "false" : "true");
+    const name = card.querySelector(".section-title").textContent.trim();
+    btn.textContent = t(folded ? "fold.open" : "fold.close");
+    btn.setAttribute("aria-label", `${t(folded ? "fold.open" : "fold.close")}: ${name}`);
+  });
+}
+
+/* ---------- Setările de verificare (aceleași ca pagina de setări rapide) ---------- */
+
+function fillMonitorForm(m) {
+  const radio = $(`mon-interval-${m.intervalMinutes}`);
+  if (radio) radio.checked = true;
+  el.monTimeout.value = String(m.fetchTimeoutSeconds);
+  el.monRetries.value = String(m.confirmationRetries);
+  [el.monTimeout, el.monRetries].forEach(f => f.removeAttribute("aria-invalid"));
+}
+
+/** Aceleași limite ca serverul, verificate înainte de trimitere: focusul ajunge direct pe câmpul greșit. */
+function readMonitorForm() {
+  [el.monTimeout, el.monRetries].forEach(f => f.removeAttribute("aria-invalid"));
+  const picked = el.monForm.querySelector('input[name="mon-interval"]:checked');
+  const m = (state.data && state.data.monitor) || {};
+  const L = m.limits || {};
+  const lim = { timeout: [L.TIMEOUT_MIN || 1, L.TIMEOUT_MAX || 30], retries: [L.RETRIES_MIN || 0, L.RETRIES_MAX || 5] };
+  const choices = m.intervalChoices || [1, 5, 10];
+  const bad = (field, message) => {
+    if (field.tagName === "INPUT" && field.type !== "radio") field.setAttribute("aria-invalid", "true");
+    field.focus();
+    showToast(message, true);
+    return null;
+  };
+  if (!picked) return bad($("mon-interval-10"), t("set.err.interval", { list: choices.join(", ") }));
+  const timeout = Number(el.monTimeout.value);
+  if (!Number.isInteger(timeout) || timeout < lim.timeout[0] || timeout > lim.timeout[1]) {
+    return bad(el.monTimeout, t("set.err.timeout", { a: lim.timeout[0], b: lim.timeout[1] }));
+  }
+  const retries = Number(el.monRetries.value);
+  if (!Number.isInteger(retries) || retries < lim.retries[0] || retries > lim.retries[1]) {
+    return bad(el.monRetries, t("set.err.retries", { a: lim.retries[0], b: lim.retries[1] }));
+  }
+  return { intervalMinutes: Number(picked.value), fetchTimeoutSeconds: timeout, confirmationRetries: retries };
+}
+
+function handleMonitorSubmit(e) {
+  e.preventDefault();
+  const input = readMonitorForm();
+  if (!input) return;
+  callApi("apiSaveMonitorSettings", [input], {
+    button: el.btnSaveMon,
+    onOk: payload => {
+      state.monDirty = false;
+      applyDashboardPayload(payload);
+      showToast(`${t("mon.savedToast")} ${el.monitorSummary.textContent}`);
+    }
+  });
+}
+
+/* ---------- Editorul de site ---------- */
+
+function resetEditorForm() {
+  state.editingIndex = -1;
+  setKey(el.editorHeading, "ed.addTitle");
+  setKey(el.btnSaveTarget, "ed.add");
+  el.btnCancelEdit.hidden = true;
+  el.targetForm.reset();
+  el.fCodes.value = "200";
+  el.fInterval.value = "10";
+  el.fForbiddenBody.value = DEFAULT_FORBIDDEN;
+  el.fEnabled.checked = true;
+  el.fSsl.checked = true;
+  el.fRedirects.checked = true;
+}
+
+function loadTargetIntoEditor(index) {
+  const x = ((state.data && state.data.targets) || [])[index];
+  if (!x) return;
+  state.editingIndex = index;
+  // Titlul are parametru, deci nu poate trăi într-un data-i18n simplu: îl scriem direct.
+  el.editorHeading.removeAttribute("data-i18n");
+  el.editorHeading.textContent = t("ed.editTitle", { name: x.name });
+  setKey(el.btnSaveTarget, "ed.save");
+  el.btnCancelEdit.hidden = false;
+
+  el.fName.value = x.name;
+  el.fUrl.value = x.url;
+  el.fCodes.value = (x.expectedCodes || [200]).join(", ");
+  el.fInterval.value = String(x.pollingIntervalMinutes || 10);
+  el.fExpectedBody.value = x.expectedBodySubstring || "";
+  el.fForbiddenBody.value = (x.forbiddenBodySubstrings || []).join(", ");
+  el.fEnabled.checked = Boolean(x.enabled);
+  el.fSsl.checked = x.validateSsl !== false;
+  el.fRedirects.checked = x.followRedirects !== false;
+  el.targetForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  el.fName.focus({ preventScroll: true });
+}
+
+function serializeCurrentTargets() {
+  return ((state.data && state.data.targets) || []).map(x => ({
+    name: x.name,
+    url: x.url,
+    expectedCodes: x.expectedCodes,
+    expectedBodySubstring: x.expectedBodySubstring,
+    forbiddenBodySubstrings: x.forbiddenBodySubstrings,
+    pollingIntervalMinutes: x.pollingIntervalMinutes,
+    validateSsl: x.validateSsl,
+    followRedirects: x.followRedirects,
+    enabled: x.enabled
+  }));
+}
+
+function persistTargetsArray(list, successMsg, renameMap) {
+  callApi("apiSaveTargets", [list, renameMap || null], {
+    button: el.btnSaveTarget,
+    onOk: payload => {
+      resetEditorForm();
+      applyDashboardPayload(payload);
+      showToast(successMsg);
+    }
+  });
+}
+
+function handleTargetFormSubmit(e) {
+  e.preventDefault();
+  const name = el.fName.value.trim();
+  // Merge și doar domeniul („z3r0.go.ro”); punem https:// în față, cum face și serverul.
+  const typed = el.fUrl.value.trim();
+  const url = typed && !/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? `https://${typed}` : typed;
+  if (!name || !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) {
+    showToast(t("ed.invalid"), true);
+    return;
+  }
+
+  const codes = el.fCodes.value.split(",").map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n) && n >= 100 && n <= 599);
+  const target = {
+    name: name,
+    url: url,
+    expectedCodes: codes.length > 0 ? codes : [200],
+    expectedBodySubstring: el.fExpectedBody.value.trim(),
+    forbiddenBodySubstrings: el.fForbiddenBody.value.split(",").map(s => s.trim()).filter(Boolean),
+    pollingIntervalMinutes: Math.min(1440, Math.max(1, parseInt(el.fInterval.value, 10) || 10)),
+    validateSsl: el.fSsl.checked,
+    followRedirects: el.fRedirects.checked,
+    enabled: el.fEnabled.checked
+  };
+
+  const current = serializeCurrentTargets();
+  if (state.editingIndex >= 0 && state.editingIndex < current.length) {
+    const oldName = current[state.editingIndex].name;
+    current[state.editingIndex] = target;
+    persistTargetsArray(current, t("ed.savedToast", { name: name }), oldName !== name ? { [oldName]: name } : null);
+  } else {
+    current.push(target);
+    persistTargetsArray(current, t("ed.addedToast", { name: name }));
+  }
+}
+
+function toggleTargetEnabled(index) {
+  const current = serializeCurrentTargets();
+  if (!current[index]) return;
+  current[index].enabled = !current[index].enabled;
+  const name = current[index].name;
+  persistTargetsArray(current, current[index].enabled ? t("ed.resumedToast", { name: name }) : t("ed.pausedToast", { name: name }));
+}
+
+function handleDeleteTarget(index) {
+  if (state.pendingDeleteIndex !== index) {
+    state.pendingDeleteIndex = index;
+    renderConfigTargets((state.data && state.data.targets) || []);
+    return;
+  }
+  const current = serializeCurrentTargets();
+  const removed = current.splice(index, 1)[0];
+  persistTargetsArray(current, t("ed.deletedToast", { name: removed ? removed.name : "" }));
+}
+
+/* ---------- Telegram ---------- */
+
+function renderTelegramCard(tg) {
+  setBadge(el.tgStatusBadge, tg.configured ? t("ui.common.active") : t("tg.badge.off"), tg.configured ? "ok" : "warn");
+  if (tg.configured) {
+    el.tgToken.placeholder = tg.maskedToken || "••••";
+    setTextKeyless(el.tgTokenHint, t("tg.tokenSaved", { mask: tg.maskedToken }));
+    if (!el.tgChat.value) el.tgChat.value = tg.chatId || "";
+  } else {
+    el.tgToken.placeholder = "123456789:ABCdefGHIjklMNO...";
+    setKey(el.tgTokenHint, "tg.tokenHint");
+  }
+}
+
+/** Text cu parametri: scoatem data-i18n ca re-traducerea statică să nu-l calce cu șablonul brut. */
+function setTextKeyless(node, text) {
+  node.removeAttribute("data-i18n");
+  node.textContent = text;
+}
+
+function handleTelegramSubmit(e) {
+  e.preventDefault();
+  const token = el.tgToken.value.trim();
+  const chat = el.tgChat.value.trim();
+  if (!chat) {
+    showToast(t("tg.noChat"), true);
+    return;
+  }
+  callApi("apiSaveTelegramSettings", [token, chat], {
+    button: el.btnSaveTg,
+    onOk: payload => {
+      el.tgToken.value = "";
+      applyDashboardPayload(payload);
+      showToast(t("tg.savedToast"));
+    }
+  });
+}
+
+/* ---------- E-mail ---------- */
+
+function renderMailCard(mail) {
+  if (mail.enabled) setBadge(el.mailStatusBadge, t("ui.common.active"), "ok");
+  else if (mail.wanted) setBadge(el.mailStatusBadge, t("mailui.noAddr"), "warn");
+  else setBadge(el.mailStatusBadge, t("ui.common.off"), "muted");
+
+  if (!state.mailDirty) {
+    el.mailEnabled.checked = Boolean(mail.wanted);
+    el.mailHistory.value = mail.historyMode || "link";
+    el.mailTo.value = mail.recipients || "";
+  }
+  // Fără foaie legată, „link” nu are spre ce arăta: serverul trimite atașament, iar noi spunem de ce.
+  el.mailHistoryHint.hidden = Boolean(mail.sheetLinked) || el.mailHistory.value === "attach";
+  if (mail.ownerEmail) el.mailTo.placeholder = mail.ownerEmail;
+}
+
+function handleMailSubmit(e) {
+  e.preventDefault();
+  const enabled = el.mailEnabled.checked;
+  callApi("apiSaveEmailSettings", [enabled, el.mailTo.value.trim(), el.mailHistory.value], {
+    button: el.btnSaveMail,
+    onOk: payload => {
+      state.mailDirty = false;
+      applyDashboardPayload(payload);
+      showToast(enabled ? t("mailui.onToast") : t("mailui.offToast"));
+    }
+  });
+}
+
+function handleMailTest() {
+  if (state.mailDirty) {
+    showToast(t("mailui.saveFirst"), true);
+    return;
+  }
+  callApi("apiSendTestEmail", [], {
+    button: el.btnTestMail,
+    busyKey: "ui.busy.sending",
+    onOk: res => {
+      if (res.attachments > 0) showToast(t("mailui.testOkAtt", { to: res.to, n: res.attachments }));
+      else if (res.linked) showToast(t("mailui.testLinked", { to: res.to }));
+      else showToast(t("mailui.testOk", { to: res.to }));
+    }
+  });
+}
+
+/* ---------- Calendar ---------- */
+
+function renderCalendarCard(cal, targets) {
+  const open = targets.filter(x => x.state && x.state.calendarIncidentOpen).length;
+  if (!cal.enabled) setBadge(el.calStatusBadge, t("ui.common.off"), "muted");
+  else if (open > 0) setBadge(el.calStatusBadge, t("calui.open", { n: open }), "warn");
+  else setBadge(el.calStatusBadge, t("ui.common.active"), "ok");
+
+  if (!state.calendarDirty) {
+    el.calEnabled.checked = Boolean(cal.enabled);
+    el.calMode.value = cal.mode || "dedicated";
+    el.calCustomId.value = cal.calendarId || "";
+    syncCalendarModeUi();
+  }
+  if (cal.enabled && cal.calendarName) setTextKeyless(el.calTargetHint, t("calui.writesTo", { name: cal.calendarName }));
+  else setKey(el.calTargetHint, "calui.hint");
+}
+
+function syncCalendarModeUi() {
+  el.calCustomBox.hidden = el.calMode.value !== "custom";
+}
+
+function handleCalendarSubmit(e) {
+  e.preventDefault();
+  const enabled = el.calEnabled.checked;
+  const mode = el.calMode.value;
+  const customId = el.calCustomId.value.trim();
+  if (enabled && mode === "custom" && !customId) {
+    showToast(t("calui.needId"), true);
+    return;
+  }
+  callApi("apiSaveCalendarSettings", [enabled, mode, customId], {
+    button: el.btnSaveCal,
+    busyKey: "ui.busy.verifying",
+    onOk: payload => {
+      state.calendarDirty = false;
+      applyDashboardPayload(payload);
+      showToast(enabled ? t("calui.onToast") : t("calui.offToast"));
+    }
+  });
+}
+
+function handleCalendarTest() {
+  callApi("apiSendTestCalendarEvent", [], {
+    button: el.btnTestCal,
+    busyKey: "ui.busy.creating",
+    onOk: res => showToast(t("calui.testOk", { name: res.calendarName, t: String(res.start || "").slice(11, 16) }))
+  });
+}
+
+/* ---------- Webhook-uri ---------- */
+
+function renderHookCard(hk) {
+  if (hk.enabled) setBadge(el.hookStatusBadge, t("ui.common.active"), "ok");
+  else if (hk.wanted) setBadge(el.hookStatusBadge, t("hookui.none"), "warn");
+  else setBadge(el.hookStatusBadge, t("ui.common.off"), "muted");
+
+  // Ordinea din listă urmează fraza de pe card: întâi serviciile de automatizare, apoi chat-urile.
+  const ORDER = ["ifttt", "generic", "ntfy", "slack", "gchat", "discord"];
+  const rank = id => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+  state.hookPresets = (hk.presets || []).slice().sort((a, b) => rank(a) - rank(b));
+  state.hookMax = hk.max || 5;
+  if (!state.hooksDirty) {
+    el.hookEnabled.checked = Boolean(hk.wanted);
+    el.hookSecret.value = "";
+    state.hookRows = (hk.hooks || []).map(h => ({ preset: h.preset, url: "", keep: h.index, masked: h.masked }));
+  }
+  if (hk.hasSecret) setTextKeyless(el.hookSecretHint, t("hookui.secretSaved"));
+  else setKey(el.hookSecretHint, "hookui.secretHint");
+  renderHookRows();
+}
+
+function renderHookRows() {
+  clearNode(el.hookRows);
+  if (state.hookRows.length === 0) {
+    const p = document.createElement("p");
+    p.className = "field-hint";
+    p.textContent = t("hookui.none");
+    el.hookRows.appendChild(p);
+  }
+
+  state.hookRows.forEach((row, i) => {
+    const wrap = document.createElement("div");
+    wrap.className = "hook-row";
+
+    const sel = document.createElement("select");
+    sel.className = "input";
+    sel.setAttribute("aria-label", t("hookui.preset"));
+    (state.hookPresets || []).forEach(id => {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = t(`hookui.p.${id}`);
+      sel.appendChild(o);
+    });
+    sel.value = row.preset;
+
+    const input = document.createElement("input");
+    input.className = "input mono";
+    input.type = "url";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", t("hookui.url"));
+    input.value = row.url;
+    const placeholderFor = p => (row.masked ? row.masked : (p === "ntfy" ? "https://ntfy.sh/my-alerts" : t("hookui.urlPh")));
+    input.placeholder = placeholderFor(row.preset);
+
+    sel.addEventListener("change", () => {
+      row.preset = sel.value;
+      input.placeholder = placeholderFor(row.preset);
+      state.hooksDirty = true;
+    });
+    input.addEventListener("input", () => {
+      row.url = input.value;
+      state.hooksDirty = true;
+    });
+
+    const del = makeButton(t("hookui.remove"), "btn btn-sm btn-ghost", () => {
+      state.hookRows.splice(i, 1);
+      state.hooksDirty = true;
+      renderHookRows();
+    });
+
+    wrap.appendChild(sel);
+    wrap.appendChild(input);
+    wrap.appendChild(del);
+    if (row.masked) {
+      const hint = document.createElement("span");
+      hint.className = "field-hint hook-saved";
+      hint.textContent = t("hookui.saved", { mask: row.masked });
+      wrap.appendChild(hint);
+    }
+    el.hookRows.appendChild(wrap);
+  });
+
+  el.btnAddHook.disabled = state.hookRows.length >= (state.hookMax || 5);
+}
+
+function handleHookSubmit(e) {
+  e.preventDefault();
+  const enabled = el.hookEnabled.checked;
+  // Un rând salvat și neatins pleacă doar cu indexul (keep): URL-ul real nu trece niciodată prin browser.
+  const hooks = state.hookRows
+    .map(r => ({ preset: r.preset, url: r.url.trim(), keep: r.url.trim() ? null : r.keep }))
+    .filter(r => r.url || Number.isInteger(r.keep));
+  const raw = el.hookSecret.value.trim();
+  const secret = raw === "" ? null : (raw === "-" ? "" : raw);
+
+  callApi("apiSaveWebhooks", [enabled, hooks, secret], {
+    button: el.btnSaveHooks,
+    onOk: payload => {
+      state.hooksDirty = false;
+      applyDashboardPayload(payload);
+      showToast(t("hookui.onToast"));
+    }
+  });
+}
+
+function handleHookTest() {
+  if (state.hooksDirty) {
+    showToast(t("mailui.saveFirst"), true);
+    return;
+  }
+  callApi("apiSendTestWebhook", [], {
+    button: el.btnTestHooks,
+    busyKey: "ui.busy.sending",
+    onOk: res => showToast(t("hookui.testOk", { k: res.ok, n: res.total }))
+  });
+}
+
+/* ---------- Discord ---------- */
+
+function renderDiscordCard(dc, webhooks) {
+  if (dc.enabled) setBadge(el.dcStatusBadge, t("ui.common.active"), "ok");
+  else if (dc.wanted) setBadge(el.dcStatusBadge, t("err.dcNone"), "warn");
+  else setBadge(el.dcStatusBadge, t("ui.common.off"), "muted");
+
+  if (!state.dcDirty) {
+    el.dcEnabled.checked = Boolean(dc.wanted);
+    el.dcSilent.checked = dc.silentRecovery !== false;
+    el.dcUrl.value = "";
+    el.dcMention.value = dc.mention || "none";
+    el.dcMentionId.value = dc.mentionId || "";
+    el.dcThread.value = dc.threadId || "";
+  }
+  el.dcUrl.placeholder = dc.hasUrl ? dc.masked : t("dcui.urlPh");
+  if (dc.hasUrl) setTextKeyless(el.dcUrlHint, t("dcui.saved", { mask: dc.masked }));
+  else setKey(el.dcUrlHint, "dcui.howTo");
+
+  // Aceeași adresă și în lista de webhook-uri: serverul o trimite o singură dată, aici spunem de ce.
+  const dupe = dc.hasUrl && (webhooks.hooks || []).some(h => h.preset === "discord" && h.masked === dc.masked);
+  el.dcDupHint.hidden = !dupe;
+  syncDiscordMentionUi();
+}
+
+function syncDiscordMentionUi() {
+  const needsId = el.dcMention.value === "role" || el.dcMention.value === "user";
+  el.dcMentionIdBox.hidden = !needsId;
+}
+
+function handleDiscordSubmit(e) {
+  e.preventDefault();
+  const cfg = {
+    enabled: el.dcEnabled.checked,
+    silentRecovery: el.dcSilent.checked,
+    url: el.dcUrl.value.trim(),
+    mention: el.dcMention.value,
+    mentionId: el.dcMentionId.value.trim(),
+    threadId: el.dcThread.value.trim()
+  };
+  callApi("apiSaveDiscord", [cfg], {
+    button: el.btnSaveDc,
+    onOk: payload => {
+      state.dcDirty = false;
+      applyDashboardPayload(payload);
+      showToast(t("dcui.onToast"));
+    }
+  });
+}
+
+function handleDiscordTest() {
+  if (state.dcDirty) {
+    showToast(t("mailui.saveFirst"), true);
+    return;
+  }
+  callApi("apiSendTestDiscord", [], {
+    button: el.btnTestDc,
+    busyKey: "ui.busy.sending",
+    onOk: () => showToast(t("dcui.testOk"))
+  });
+}
+
+/* ---------- Google Chat ---------- */
+
+function renderGoogleChatCard(gc, webhooks) {
+  if (gc.enabled) setBadge(el.gcStatusBadge, t("ui.common.active"), "ok");
+  else if (gc.wanted) setBadge(el.gcStatusBadge, t("err.gcNone"), "warn");
+  else setBadge(el.gcStatusBadge, t("ui.common.off"), "muted");
+
+  if (!state.gcDirty) {
+    el.gcEnabled.checked = Boolean(gc.wanted);
+    el.gcThread.checked = gc.threadPerSite !== false;
+    el.gcUrl.value = "";
+  }
+  el.gcUrl.placeholder = gc.hasUrl ? gc.masked : t("gcui.urlPh");
+  if (gc.hasUrl) setTextKeyless(el.gcUrlHint, t("gcui.saved", { mask: gc.masked }));
+  else setKey(el.gcUrlHint, "gcui.howTo");
+  const dupe = gc.hasUrl && (webhooks.hooks || []).some(h => h.preset === "gchat" && h.masked === gc.masked);
+  el.gcDupHint.hidden = !dupe;
+}
+
+function handleGoogleChatSubmit(e) {
+  e.preventDefault();
+  const cfg = { enabled: el.gcEnabled.checked, threadPerSite: el.gcThread.checked, url: el.gcUrl.value.trim() };
+  callApi("apiSaveGoogleChat", [cfg], {
+    button: el.btnSaveGc,
+    onOk: payload => {
+      state.gcDirty = false;
+      applyDashboardPayload(payload);
+      showToast(t("gcui.onToast"));
+    }
+  });
+}
+
+function handleGoogleChatTest() {
+  if (state.gcDirty) {
+    showToast(t("mailui.saveFirst"), true);
+    return;
+  }
+  callApi("apiSendTestGoogleChat", [], {
+    button: el.btnTestGc,
+    busyKey: "ui.busy.sending",
+    onOk: () => showToast(t("gcui.testOk"))
+  });
+}
+
+/* ---------- Webhook-uri custom (listă, maximum 10) ----------
+ * Fiecare rând e o copie a <template id="cw-item-template">. Elementele se găsesc după data-role,
+ * în interiorul rândului, deci zece rânduri nu au id-uri duplicate.
+ * Un rând modificat (data-dirty) nu e redesenat la reîncărcarea datelor: nu-ți pierzi ce scriai.
+ * Ciornele (rânduri noi, nesalvate) au data-id="".
+ */
+
+function cwRole(item, role) {
+  return item.querySelector(`[data-role="${role}"]`);
+}
+
+function renderCustomHookCard(data) {
+  state.cwMeta = { max: data.max || 10, methods: data.methods || [], fields: data.fields || [] };
+  const hooks = data.hooks || [];
+  state.cwHooks = hooks;
+  const keep = new Map();
+  el.cwList.querySelectorAll(".cw-item").forEach(item => {
+    if (item.getAttribute("data-dirty") === "1") keep.set(item.getAttribute("data-id") || `draft-${Math.random()}`, item);
+  });
+  clearNode(el.cwList);
+  hooks.forEach((h, idx) => {
+    const kept = keep.get(h.id);
+    const item = kept || buildCustomHookItem(h);
+    keep.delete(h.id);
+    cwRole(item, "num").textContent = String(idx + 1);
+    if (!kept) fillCustomHookItem(item, h, idx);
+    // Rândul în editare nu e redesenat, dar traducerea i-a resetat placeholder-ele: punem masca la loc.
+    else if (h.hasUrl) cwRole(item, "url").placeholder = h.masked;
+    el.cwList.appendChild(item);
+  });
+  // Ciornele nesalvate rămân la coadă; un rând șters între timp pe server dispare.
+  keep.forEach((item, key) => { if (String(key).startsWith("draft-")) el.cwList.appendChild(item); });
+  syncCustomHookListUi(hooks);
+}
+
+// Insigna cardului numără ce e PORNIT pe server; ciornele din browser nu schimbă ce primește alerte.
+function syncCustomHookListUi(hooksArg) {
+  const hooks = hooksArg || state.cwHooks || [];
+  const items = el.cwList.querySelectorAll(".cw-item");
+  const active = (hooks || []).filter(h => h.enabled).length;
+  if (active > 0) setBadge(el.cwStatusBadge, t("cwui.count", { k: active, n: (hooks || []).length }), "ok");
+  else setBadge(el.cwStatusBadge, t("ui.common.off"), "muted");
+  el.cwEmpty.hidden = items.length > 0;
+  el.btnAddCw.hidden = items.length >= state.cwMeta.max;
+  items.forEach((item, idx) => { cwRole(item, "num").textContent = String(idx + 1); });
+}
+
+function buildCustomHookItem(h) {
+  const item = el.cwItemTemplate.content.firstElementChild.cloneNode(true);
+  item.setAttribute("data-id", h ? h.id : "");
+  applyStaticTranslations(item);
+  const fields = cwRole(item, "fields");
+  (state.cwMeta.fields || []).forEach(name => {
+    fields.appendChild(makeButton(`{{${name}}}`, "btn btn-sm cw-chip mono", () => insertCustomHookField(item, name)));
+  });
+  const dirty = () => item.setAttribute("data-dirty", "1");
+  item.querySelectorAll("input, select, textarea").forEach(n => {
+    n.addEventListener("input", dirty);
+    n.addEventListener("change", dirty);
+  });
+  cwRole(item, "method").addEventListener("change", () => syncCustomHookMethodUi(item));
+  item.addEventListener("submit", ev => { ev.preventDefault(); handleCustomHookSave(item); });
+  cwRole(item, "test").addEventListener("click", () => handleCustomHookTest(item));
+  cwRole(item, "delete").addEventListener("click", () => handleCustomHookDelete(item));
+  return item;
+}
+
+function fillCustomHookItem(item, h, idx) {
+  item.removeAttribute("data-dirty");
+  cwRole(item, "label").value = h.label || "";
+  cwRole(item, "label").placeholder = t("cwui.unnamed", { n: idx + 1 });
+  cwRole(item, "enabled").checked = Boolean(h.wanted);
+  cwRole(item, "method").value = h.method || "POST";
+  cwRole(item, "url").value = "";
+  cwRole(item, "template").value = h.template || "";
+  cwRole(item, "header-name").value = h.headerName || "";
+  cwRole(item, "header-value").value = "";
+  const urlInput = cwRole(item, "url");
+  const hint = cwRole(item, "url-hint");
+  item.setAttribute("data-has-url", h.hasUrl ? "1" : "0");
+  // Adresa salvată nu se întoarce niciodată în browser: doar masca, ca indiciu.
+  urlInput.placeholder = h.hasUrl ? h.masked : t("cwui.urlPh");
+  hint.hidden = !h.hasUrl;
+  if (h.hasUrl) hint.textContent = `${t("cwui.saved", { mask: h.masked })} ${t("cwui.clearHint")}`;
+  const headerHint = cwRole(item, "header-hint");
+  if (h.hasHeaderValue) setTextKeyless(headerHint, t("cwui.headerSaved"));
+  else setKey(headerHint, "cwui.headerHint");
+  const badge = cwRole(item, "badge");
+  if (h.enabled) setBadge(badge, t("ui.common.active"), "ok");
+  else if (h.wanted) setBadge(badge, t("err.cwNone"), "warn");
+  else setBadge(badge, t("ui.common.off"), "muted");
+  cwRole(item, "test").disabled = !h.hasUrl;
+  syncCustomHookMethodUi(item);
+}
+
+function addCustomHookDraft() {
+  if (el.cwList.querySelectorAll(".cw-item").length >= state.cwMeta.max) return;
+  const item = buildCustomHookItem(null);
+  const idx = el.cwList.querySelectorAll(".cw-item").length;
+  fillCustomHookItem(item, { wanted: true, method: "POST" }, idx);
+  setBadge(cwRole(item, "badge"), t("cwui.unsaved"), "warn");
+  // O ciornă e „murdară” din naștere: o reîncărcare a datelor n-are voie s-o șteargă.
+  item.setAttribute("data-dirty", "1");
+  el.cwList.appendChild(item);
+  syncCustomHookListUi(null);
+  cwRole(item, "url").focus();
+}
+
+/** La GET câmpurile merg în adresă; altfel în corp, exact unde e cursorul. */
+function insertCustomHookField(item, name) {
+  const isGet = cwRole(item, "method").value === "GET";
+  const target = isGet ? cwRole(item, "url") : cwRole(item, "template");
+  // Adresa salvată e ascunsă: un {{site}} singur în câmp ar deveni adresa nouă și ar fi refuzat.
+  if (isGet && !target.value.trim() && item.getAttribute("data-has-url") === "1") {
+    showToast(t("cwui.retype"), true);
+    target.focus();
+    return;
+  }
+  const token = `{{${name}}}`;
+  const start = typeof target.selectionStart === "number" ? target.selectionStart : target.value.length;
+  const end = typeof target.selectionEnd === "number" ? target.selectionEnd : target.value.length;
+  target.value = target.value.slice(0, start) + token + target.value.slice(end);
+  target.focus();
+  target.setSelectionRange(start + token.length, start + token.length);
+  item.setAttribute("data-dirty", "1");
+}
+
+function syncCustomHookMethodUi(item) {
+  const isGet = cwRole(item, "method").value === "GET";
+  cwRole(item, "body-block").hidden = isGet;
+  cwRole(item, "get-hint").hidden = !isGet;
+}
+
+function readCustomHookItem(item) {
+  return {
+    id: item.getAttribute("data-id") || "",
+    label: cwRole(item, "label").value.trim(),
+    enabled: cwRole(item, "enabled").checked,
+    method: cwRole(item, "method").value,
+    url: cwRole(item, "url").value.trim(),
+    template: cwRole(item, "template").value,
+    headerName: cwRole(item, "header-name").value.trim(),
+    headerValue: cwRole(item, "header-value").value
+  };
+}
+
+function handleCustomHookSave(item) {
+  callApi("apiSaveCustomWebhook", [readCustomHookItem(item)], {
+    button: cwRole(item, "save"),
+    onOk: payload => {
+      // Rândul salvat nu mai e ciornă: îl scoatem, iar datele noi îl redesenează la locul lui.
+      item.removeAttribute("data-dirty");
+      item.remove();
+      applyDashboardPayload(payload);
+      showToast(t("cwui.onToast"));
+    }
+  });
+}
+
+function handleCustomHookTest(item) {
+  if (item.getAttribute("data-dirty") === "1") {
+    showToast(t("mailui.saveFirst"), true);
+    return;
+  }
+  callApi("apiSendTestCustomWebhook", [item.getAttribute("data-id")], {
+    button: cwRole(item, "test"),
+    busyKey: "ui.busy.sending",
+    onOk: res => showToast(t("cwui.testOk", { method: res.method }))
+  });
+}
+
+function handleCustomHookDelete(item) {
+  const id = item.getAttribute("data-id");
+  // O ciornă nu există pe server: o scoatem direct, fără confirmare.
+  if (!id) {
+    item.remove();
+    syncCustomHookListUi(null);
+    return;
+  }
+  const name = cwRole(item, "label").value.trim() || t("cwui.unnamed", { n: cwRole(item, "num").textContent });
+  if (!window.confirm(`${t("cwui.delete")}: ${name}?`)) return;
+  callApi("apiDeleteCustomWebhook", [id], {
+    button: cwRole(item, "delete"),
+    onOk: payload => {
+      item.removeAttribute("data-dirty");
+      item.remove();
+      applyDashboardPayload(payload);
+      showToast(t("cwui.deleted"));
+    }
+  });
+}
+
+/* ---------- Copie de siguranță și resetare ---------- */
+
+function handleExport() {
+  const json = JSON.stringify(serializeCurrentTargets(), null, 2);
+  el.importBox.hidden = false;
+  el.importJsonText.value = json;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(json).then(() => showToast(t("bk.copied"))).catch(() => showToast(t("bk.shown")));
+  } else {
+    showToast(t("bk.shown"));
+  }
+}
+
+function handleImport() {
+  const raw = el.importJsonText.value.trim();
+  if (!raw) {
+    showToast(t("bk.empty"), true);
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error(t("bk.notArray"));
+    persistTargetsArray(parsed, t("bk.applied", { n: parsed.length }));
+    el.importBox.hidden = true;
+  } catch (err) {
+    showToast(t("bk.invalid", { msg: err.message }), true);
+  }
+}
+
+function handleReset() {
+  if (!state.pendingResetConfirm) {
+    state.pendingResetConfirm = true;
+    setKey(el.btnResetStates, "rst.confirm");
+    setTimeout(() => {
+      state.pendingResetConfirm = false;
+      setKey(el.btnResetStates, "rst.btn");
+    }, 4000);
+    return;
+  }
+  state.pendingResetConfirm = false;
+  setKey(el.btnResetStates, "rst.btn");
+  callApi("apiResetStates", [], {
+    button: el.btnResetStates,
+    busyKey: "ui.busy.resetting",
+    onOk: payload => {
+      applyDashboardPayload(payload);
+      showToast(t("rst.done"));
+    }
+  });
+}
+
+function handleTriggerToggle() {
+  const active = Boolean(state.data && state.data.triggerActive);
+  callApi("apiToggleTrigger", [!active], {
+    button: el.btnToggleTrigger,
+    busyKey: "ui.busy.applying",
+    onOk: payload => {
+      applyDashboardPayload(payload);
+      showToast(payload.triggerActive ? t("trg.onToast") : t("trg.offToast"));
+    }
+  });
+}

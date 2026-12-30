@@ -1,0 +1,189 @@
+  <style>
+    /* ===================================================================================
+     * ui/StylesV6 — ce a adus v6.0 peste stilurile v5.3: limbă, webhook-uri, cardul de susținere.
+     * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+     *
+     * Fișier separat intenționat: Styles e baza testată, aici stă tot ce e nou. Un diff curat
+     * la următoarea versiune, și nimic din v5.3 nu se strică dacă tai un bloc de aici.
+     * =================================================================================== */
+
+    :root {
+      --donate-ink: #34D399;
+      --donate-ink-2: #38BDF8;
+      --donate-bg-a: rgba(52, 211, 153, 0.10);
+      --donate-bg-b: rgba(56, 189, 248, 0.08);
+    }
+    [data-theme="light"] {
+      --donate-ink: #047857;
+      --donate-ink-2: #0369A1;
+      --donate-bg-a: rgba(4, 120, 87, 0.08);
+      --donate-bg-b: rgba(3, 105, 161, 0.06);
+    }
+
+    .brand-mark svg { display: block; }
+
+    /* ---------- Selectorul de limbă: un buton, nu un select gri din 1998 ---------- */
+    .lang-picker {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-bg-elevated);
+      color: var(--color-text-secondary);
+      transition: border-color var(--transition-fast);
+    }
+    .lang-picker:hover { border-color: var(--color-border-strong); }
+    .lang-picker:focus-within { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+    .lang-picker select {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--color-text-primary);
+      font: 600 0.82rem var(--font-sans);
+      padding-right: 2px;
+      cursor: pointer;
+      outline: none;
+      max-width: 11ch;
+    }
+    .lang-picker select option { color: #0F172A; }
+
+    /* ---------- Rânduri mici în lista de setări ---------- */
+    .config-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .config-sub { font-size: 0.78rem; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+    .config-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .empty-card { color: var(--color-text-secondary); }
+
+    /* Cardul unui site picat primește o bară colorată pe stânga: se vede din colțul ochiului. */
+    .target-card[data-cat] { box-shadow: inset 3px 0 0 var(--color-danger), var(--shadow-card); }
+    .target-card[data-cat="ssl"] { box-shadow: inset 3px 0 0 var(--color-ssl), var(--shadow-card); }
+    .target-card[data-cat="content"] { box-shadow: inset 3px 0 0 var(--color-content), var(--shadow-card); }
+
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--color-text-secondary); }
+    .btn-ghost:hover:not(:disabled) { color: var(--color-danger); border-color: var(--color-border); }
+
+    /* ---------- Webhook-uri ---------- */
+    .hook-logos { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hook-logos span {
+      font: 600 0.7rem var(--font-mono);
+      letter-spacing: 0.02em;
+      color: var(--color-text-secondary);
+      border: 1px dashed var(--color-border-strong);
+      border-radius: var(--radius-pill);
+      padding: 2px 9px;
+    }
+    .hook-row {
+      display: grid;
+      grid-template-columns: minmax(200px, 1fr) minmax(0, 1.8fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-bg-input);
+    }
+    .hook-row .hook-saved { grid-column: 1 / -1; margin: 0; }
+    @media (max-width: 560px) {
+      .hook-row { grid-template-columns: 1fr auto; }
+      .hook-row select { grid-column: 1 / -1; }
+    }
+
+    /* ---------- Cardul de susținere ----------
+     * Ideea grafică: pulsul din logo intră în card, desenează o inimă și iese mai departe.
+     * Monitorul „bate” pentru tine, iar tu poți să-l ții în viață. Animația rulează o singură dată
+     * la apariție (nu clipește la nesfârșit lângă formulare) și dispare cu prefers-reduced-motion. */
+    .donate-card {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+      border-color: color-mix(in srgb, var(--donate-ink) 35%, var(--color-border));
+      background:
+        radial-gradient(120% 90% at 0% 0%, var(--donate-bg-a), transparent 60%),
+        radial-gradient(120% 90% at 100% 100%, var(--donate-bg-b), transparent 60%),
+        var(--color-bg-surface);
+    }
+    .donate-art {
+      height: 112px;
+      color: var(--color-text-primary);
+      border-radius: var(--radius-sm);
+      background-color: color-mix(in srgb, var(--color-bg-canvas) 60%, transparent);
+      border: 1px solid var(--color-border);
+    }
+    .donate-art svg { display: block; }
+    .donate-pulse {
+      stroke-dasharray: 1000;
+      stroke-dashoffset: 1000;
+      animation: donate-draw 2.4s cubic-bezier(0.65, 0, 0.35, 1) 0.2s forwards;
+      filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.45));
+    }
+    .donate-dot { opacity: 0; animation: donate-dot 2.6s ease 0.2s forwards; }
+    .donate-glow { opacity: 0; animation: donate-glow 1.2s ease 1.4s forwards; transform-origin: 110px 60px; }
+    @keyframes donate-draw { to { stroke-dashoffset: 0; } }
+    @keyframes donate-dot { 0%, 85% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes donate-glow { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+
+    .donate-body { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+    .donate-body .section-desc { max-width: 52ch; }
+
+    /* Butonul: auriul PayPal ar fi strigat peste tot panoul; verdele-cyan al brandului se potrivește
+       cu logo-ul și cu pulsul, iar contrastul textului închis pe el trece WCAG AA. */
+    .donate-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 11px 18px;
+      border-radius: var(--radius-pill);
+      font: 700 0.92rem var(--font-sans);
+      text-decoration: none;
+      color: #04211A;
+      background: linear-gradient(135deg, #34D399 0%, #2DD4BF 55%, #38BDF8 100%);
+      box-shadow: 0 6px 18px -6px rgba(45, 212, 191, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform var(--transition-fast), box-shadow var(--transition-fast), filter var(--transition-fast);
+    }
+    .donate-btn:hover { transform: translateY(-1px); filter: saturate(1.1); box-shadow: 0 10px 24px -8px rgba(45, 212, 191, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+    .donate-btn:active { transform: translateY(0); }
+    .donate-btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; }
+    .donate-btn svg:first-child { color: #BE123C; }
+    .donate-arrow { opacity: 0.7; transition: transform var(--transition-fast); }
+    .donate-btn:hover .donate-arrow { transform: translate(2px, -2px); }
+    .donate-note { font-size: 0.75rem; color: var(--color-text-muted); }
+
+    @media (min-width: 640px) {
+      .donate-card { grid-template-columns: 200px 1fr; align-items: center; }
+      .donate-art { height: 120px; }
+    }
+
+    /* Subsolul de sub jurnal: discret, o linie. */
+    .made-with {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px 14px;
+      padding: var(--space-4) 0 var(--space-2);
+      font-size: 0.78rem;
+      color: var(--color-text-muted);
+    }
+    .made-with-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--color-text-secondary);
+      text-decoration: none;
+      border-bottom: 1px dashed var(--color-border-strong);
+      padding-bottom: 1px;
+    }
+    .made-with-link svg { color: #F43F5E; }
+    .made-with-link:hover { color: var(--color-accent); border-color: var(--color-accent); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .donate-pulse { animation: none; stroke-dashoffset: 0; }
+      .donate-dot, .donate-glow { animation: none; opacity: 1; }
+      .donate-btn, .donate-btn:hover { transform: none; }
+    }
+  </style>

@@ -1,0 +1,253 @@
+/* ===================================================================================
+ * ui/js/Dashboard — tab-ul „Panou”: KPI-uri, cardurile site-urilor, jurnalul
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ * =================================================================================== */
+
+function renderKpis(data) {
+  const targets = data.targets || [];
+  const active = targets.filter(x => x.enabled);
+  const online = active.filter(x => x.state && x.state.status === "OPERATIONAL" && x.state.httpCode > 0);
+  const down = active.filter(x => x.state && x.state.status === "UNAVAILABLE");
+  const paused = targets.length - active.length;
+
+  // Media ponderată pe numărul de verificări: un site verificat la 1 minut cântărește
+  // mai mult decât unul verificat la o oră, exact cum ar trebui.
+  let okSum = 0;
+  let totalSum = 0;
+  active.forEach(x => {
+    if (typeof x.uptimePct === "number" && x.checks7d > 0) {
+      okSum += (x.uptimePct / 100) * x.checks7d;
+      totalSum += x.checks7d;
+    }
+  });
+  if (totalSum > 0) {
+    el.kpiUptime.textContent = `${fmtNum((okSum / totalSum) * 100, 2)}%`;
+    el.kpiUptimeMeta.textContent = t("kpi.uptime.checks", { n: totalSum });
+  } else {
+    el.kpiUptime.textContent = "--%";
+    el.kpiUptimeMeta.textContent = t("kpi.uptime.none");
+  }
+
+  el.kpiOnline.textContent = `${online.length} / ${active.length}`;
+  el.kpiOnlineMeta.textContent = down.length > 0
+    ? t("kpi.online.problems", { n: down.length })
+    : (paused > 0 ? t("kpi.online.allPaused", { n: paused }) : t("kpi.online.all"));
+  el.kpiOnline.style.color = down.length > 0 ? "var(--color-danger)" : "";
+
+  const latencies = online.map(x => Number(x.state.responseTime) || 0).filter(ms => ms > 0);
+  if (latencies.length > 0) {
+    el.kpiLatency.textContent = `${Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)} ms`;
+    el.kpiLatencyMeta.textContent = t("kpi.lat.range", { a: Math.min(...latencies), b: Math.max(...latencies) });
+  } else {
+    el.kpiLatency.textContent = "-- ms";
+    el.kpiLatencyMeta.textContent = t("kpi.lat.none");
+  }
+
+  el.kpiEngineStatus.textContent = data.triggerActive ? t("kpi.eng.on") : t("kpi.eng.off");
+  el.kpiEngineStatus.style.color = data.triggerActive ? "var(--color-accent)" : "var(--color-warn)";
+  // Punctul viu de lângă logo bate doar cât verificarea automată chiar rulează.
+  document.documentElement.setAttribute("data-engine", data.triggerActive ? "on" : "off");
+
+  // Canalele vin de la server (60_Channels): o singură sursă de adevăr pentru „cine primește alerte”.
+  const names = (data.channels || []).map(id => t(`ch.${id}`));
+  if (data.calendar && data.calendar.enabled) names.push(t("ch.calendar"));
+  el.kpiEngineMeta.textContent = names.length > 0 ? t("kpi.eng.channels", { list: names.join(", ") }) : t("kpi.eng.none");
+  el.kpiEngineMeta.style.color = names.length > 0 ? "" : "var(--color-danger)";
+
+  renderHero({ active: active.length, online: online.length, down: down.length, triggerActive: data.triggerActive, meta: el.kpiOnlineMeta.textContent });
+}
+
+/**
+ * O frază, o culoare, un semn. Ordinea contează: o problemă reală bate „verificarea e oprită”,
+ * pentru că un site picat e picat și când nu-l mai verifici.
+ */
+function renderHero(s) {
+  let mode = "ok";
+  if (s.active === 0) mode = "empty";
+  else if (s.down > 0) mode = "bad";
+  else if (!s.triggerActive) mode = "idle";
+  el.hero.setAttribute("data-state", mode);
+  setTextKeyless(el.heroTitle, t(`hero.${mode}`));
+  el.heroSub.textContent = s.active === 0 ? t("hero.emptySub") : t("hero.sub", { a: s.online, b: s.active, meta: s.meta });
+  el.heroGlyph.setAttribute("href", { ok: "#i-online", bad: "#i-offline", idle: "#i-timer", empty: "#i-pulse" }[mode]);
+}
+
+function runSingleProbe(name, button) {
+  callApi("apiRunSingleTargetCheck", [name], {
+    button: button,
+    busyKey: "ui.busy.checking",
+    onOk: payload => {
+      applyDashboardPayload(payload);
+      showToast(t("card.checkedToast", { name: name }));
+    }
+  });
+}
+
+function targetBadge(x) {
+  const s = x.state || {};
+  const cat = s.errorCategory || "down";
+  if (!x.enabled) return createBadge(t("badge.paused"), "muted");
+  if (s.status === "UNAVAILABLE") return createBadge(t(CATEGORY_LABEL_KEY[cat] || "badge.down"), CATEGORY_BADGE[cat] || "down");
+  if (s.httpCode > 0) return createBadge(t("badge.up"), "ok");
+  return createBadge(t("badge.unchecked"), "warn");
+}
+
+function renderTargetCards(targets) {
+  clearNode(el.targetsCardsGrid);
+
+  if (!targets || targets.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "card empty-card";
+    empty.textContent = t("sites.empty");
+    el.targetsCardsGrid.appendChild(empty);
+    return;
+  }
+
+  const failThreshold = (state.data && state.data.failureThreshold) || 2;
+
+  targets.forEach((x, index) => {
+    const s = x.state || {};
+    const card = document.createElement("article");
+    card.className = `target-card${x.enabled ? "" : " is-disabled"}`;
+    if (x.enabled && s.status === "UNAVAILABLE") card.setAttribute("data-cat", s.errorCategory || "down");
+
+    const top = document.createElement("div");
+    top.className = "target-top";
+    const titleWrap = document.createElement("div");
+    const h3 = document.createElement("h3");
+    h3.className = "target-name";
+    h3.textContent = x.name;
+    const link = document.createElement("a");
+    link.className = "target-url";
+    link.href = x.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = x.url;
+    titleWrap.appendChild(h3);
+    titleWrap.appendChild(link);
+    top.appendChild(titleWrap);
+    top.appendChild(targetBadge(x));
+    card.appendChild(top);
+
+    const metrics = document.createElement("div");
+    metrics.className = "target-metrics";
+    [
+      { label: t("m.code"), val: s.httpCode ? String(s.httpCode) : "-" },
+      { label: t("m.response"), val: s.responseTime ? `${s.responseTime} ms` : "-" },
+      { label: t("m.days7"), val: typeof x.uptimePct === "number" ? `${fmtNum(x.uptimePct, 1)}%` : "-" },
+      { label: t("m.every"), val: t("m.everyVal", { n: x.pollingIntervalMinutes }) }
+    ].forEach(c => {
+      const cell = document.createElement("div");
+      const l = document.createElement("div");
+      l.className = "metric-cell-label";
+      l.textContent = c.label;
+      const v = document.createElement("div");
+      v.className = "metric-cell-val tabular";
+      v.textContent = c.val;
+      cell.appendChild(l);
+      cell.appendChild(v);
+      metrics.appendChild(cell);
+    });
+    card.appendChild(metrics);
+
+    if (x.enabled && s.status === "UNAVAILABLE") {
+      const reason = document.createElement("div");
+      reason.className = "target-reason";
+      reason.setAttribute("data-cat", s.errorCategory || "down");
+      reason.textContent = t("card.reason", {
+        label: s.lastErrorLabel || t("badge.down"),
+        t: String(s.lastStateChange || "").slice(11, 16) || "?"
+      });
+      card.appendChild(reason);
+    }
+
+    // Ce verificăm la site-ul ăsta și cât mai e până la alertă.
+    const capStrip = document.createElement("div");
+    capStrip.className = "cap-strip";
+    const tags = [x.validateSsl ? t("tag.sslOn") : t("tag.sslOff"), x.followRedirects ? t("tag.redirOn") : t("tag.redirOff")];
+    if (x.expectedBodySubstring || (x.forbiddenBodySubstrings && x.forbiddenBodySubstrings.length > 0)) tags.push(t("tag.content"));
+    if (s.calendarIncidentOpen) tags.push(t("tag.calendar"));
+    tags.forEach(label => {
+      const tag = document.createElement("span");
+      tag.className = "cap-tag";
+      tag.textContent = label;
+      capStrip.appendChild(tag);
+    });
+    if (s.consecutiveFailures > 0) {
+      const failTag = document.createElement("span");
+      failTag.className = "cap-tag is-alert";
+      failTag.textContent = s.consecutiveFailures >= failThreshold
+        ? t("tag.failsRow", { n: s.consecutiveFailures })
+        : t("tag.failOf", { n: s.consecutiveFailures, m: failThreshold });
+      capStrip.appendChild(failTag);
+    }
+    card.appendChild(capStrip);
+
+    const footer = document.createElement("div");
+    footer.className = "target-footer";
+    const lastChk = document.createElement("span");
+    lastChk.className = "tabular";
+    lastChk.textContent = s.lastCheckMs > 0 ? t("card.last", { t: s.lastCheckTime }) : t("card.never");
+
+    const actions = document.createElement("div");
+    actions.className = "target-actions";
+    const probeBtn = makeButton(t("card.check"), "btn btn-sm", () => runSingleProbe(x.name, probeBtn));
+    probeBtn.setAttribute("data-i18n", "card.check");
+    actions.appendChild(probeBtn);
+    actions.appendChild(makeButton(t("card.edit"), "btn btn-sm", () => {
+      switchTab("config");
+      loadTargetIntoEditor(index);
+    }));
+    footer.appendChild(lastChk);
+    footer.appendChild(actions);
+    card.appendChild(footer);
+
+    el.targetsCardsGrid.appendChild(card);
+  });
+}
+
+function renderAuditTable(history) {
+  clearNode(el.auditTableBody);
+  const rows = (history || []).slice().reverse().slice(0, 30);
+
+  if (rows.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 7;
+    td.style.color = "var(--color-text-secondary)";
+    td.textContent = t("log.empty");
+    tr.appendChild(td);
+    el.auditTableBody.appendChild(tr);
+    return;
+  }
+
+  rows.forEach(row => {
+    const tr = document.createElement("tr");
+    const cell = (text, cls) => {
+      const td = document.createElement("td");
+      if (cls) td.className = cls;
+      td.textContent = text;
+      tr.appendChild(td);
+      return td;
+    };
+    const ok = row.status === "OPERATIONAL";
+
+    cell(row.timestamp, "tabular");
+    cell(row.target).style.fontWeight = "600";
+    const tdStatus = document.createElement("td");
+    tdStatus.appendChild(createBadge(ok ? t("badge.up") : t("badge.down"), ok ? "ok" : "down"));
+    tr.appendChild(tdStatus);
+    cell(row.httpCode ? String(row.httpCode) : "-", "tabular");
+    cell(row.responseTime ? `${row.responseTime} ms` : "-", "tabular");
+
+    // Întâi eticheta pe înțelesul oricui, apoi mesajul tehnic pentru cine îl vrea.
+    const detail = row.errorDetails && row.errorDetails !== "-" ? row.errorDetails : "";
+    const label = ok ? t("log.ok") : errorLabel(row.errorType);
+    const tdErr = cell(!ok && detail ? `${label} — ${detail}` : label);
+    tdErr.style.color = "var(--color-text-secondary)";
+    if (!ok && detail) tdErr.title = detail;
+
+    cell(row.alertSent === true ? t("log.sent") : "-", "tabular");
+    el.auditTableBody.appendChild(tr);
+  });
+}

@@ -1,0 +1,641 @@
+  <style>
+    /* ===================================================================================
+     * ui/StylesV61 — stratul de brand din v6.1: „camera de control, liniștită”.
+     * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+     *
+     * Ideea: un panou de monitorizare stă deschis ore întregi. Nu are voie să țipe. Tot spectacolul
+     * vine din trei lucruri ieftine: lumină (un halou verde abia ghicit, ca un ecran radar în
+     * întuneric), materiale (sticlă mată pe bară, suprafețe cu o muchie de lumină sus) și mișcare
+     * care răspunde la deget (comutatoare cu arc, ca pe iPhone). Zero imagini, zero fonturi
+     * descărcate, zero JavaScript în plus: totul e CSS peste markup-ul existent.
+     *
+     * Paleta e fix cea din pachetul grafic: #0B0E14 · #121722 · #182030 · #242E42 ·
+     * emerald #10B981 · sky #38BDF8 · amber #F59E0B · red #EF4444.
+     * Fișier separat ca să poată fi scos întreg: fără el, panoul arată exact ca v6.0.
+     * =================================================================================== */
+
+    :root {
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-sm: 10px;
+      /* Arcul de iPhone: depășește puțin ținta și revine. 0.34/1.56 e curba aia „vie”. */
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --switch-w: 51px;
+      --switch-h: 31px;
+      --switch-knob: 27px;
+    }
+
+    [data-theme="dark"] {
+      --brand-tile: #0B0E14;
+      --brand-tile-edge: #242E42;
+      --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 42%);
+      --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --glass: rgba(14, 18, 27, 0.72);
+      --ambient-a: rgba(16, 185, 129, 0.10);
+      --ambient-b: rgba(56, 189, 248, 0.06);
+      --grid-line: rgba(148, 163, 184, 0.045);
+      --switch-off: #2A3448;
+      --knob: #F8FAFC;
+      --glow-accent: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 8px 24px -8px rgba(16, 185, 129, 0.55);
+      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02), 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+      --shadow-float: 0 24px 60px -20px rgba(0, 0, 0, 0.75);
+    }
+
+    [data-theme="light"] {
+      --brand-tile: #0B0E14;
+      --brand-tile-edge: #0B0E14;
+      --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 40%);
+      --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --glass: rgba(255, 255, 255, 0.72);
+      --ambient-a: rgba(4, 120, 87, 0.08);
+      --ambient-b: rgba(2, 132, 199, 0.06);
+      --grid-line: rgba(15, 23, 42, 0.04);
+      --switch-off: #D5DCE6;
+      --knob: #FFFFFF;
+      --glow-accent: 0 0 0 1px rgba(4, 120, 87, 0.30), 0 8px 22px -10px rgba(4, 120, 87, 0.45);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 16px 36px -26px rgba(15, 23, 42, 0.35);
+      --shadow-float: 0 24px 60px -24px rgba(15, 23, 42, 0.35);
+      --color-bg-canvas: #EEF2F7;
+    }
+
+    /* ---------- Atmosfera ----------
+     * Un strat fix, desenat o dată de compozitor: două halouri și grila din afișul hero.
+     * position:fixed + pointer-events:none = nu costă nimic la scroll și nu fură click-uri. */
+    body { background-color: var(--color-bg-canvas); }
+    .wm-ambient {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(900px 520px at 12% -8%, var(--ambient-a), transparent 70%),
+        radial-gradient(800px 600px at 105% 110%, var(--ambient-b), transparent 70%),
+        linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 48px 48px;
+      /* Grila se stinge spre margini: se simte, nu se vede. */
+      -webkit-mask-image: radial-gradient(ellipse 90% 75% at 50% 30%, #000 40%, transparent 100%);
+      mask-image: radial-gradient(ellipse 90% 75% at 50% 30%, #000 40%, transparent 100%);
+    }
+    .topbar, .container, .toast { position: relative; z-index: 1; }
+    .topbar { position: sticky; z-index: 40; }
+    .toast { position: fixed; z-index: 60; }
+
+    /* ---------- Bara de sus: sticlă mată ---------- */
+    .topbar {
+      background-color: var(--glass);
+      -webkit-backdrop-filter: saturate(160%) blur(16px);
+      backdrop-filter: saturate(160%) blur(16px);
+      border-bottom: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    }
+    .brand-mark {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      background: none;
+      border-radius: 11px;
+      box-shadow: 0 6px 18px -6px rgba(16, 185, 129, 0.45);
+    }
+    .brand-logo { width: 38px; height: 38px; display: block; }
+    /* Punctul „viu” din colț: bate încet cât timp verificarea automată merge. */
+    .brand-live {
+      position: absolute;
+      right: -2px;
+      top: -2px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--color-accent);
+      box-shadow: 0 0 0 2px var(--color-bg-canvas);
+    }
+    .brand-live::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--color-accent);
+      animation: wm-ping 2.4s var(--ease-out) infinite;
+    }
+    [data-engine="off"] .brand-live { background: var(--color-warn); }
+    [data-engine="off"] .brand-live::after { animation: none; opacity: 0; }
+    .brand-title { font-size: 1.08rem; letter-spacing: -0.02em; }
+    .version-tag {
+      margin-left: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font: 600 0.66rem var(--font-mono);
+      color: var(--color-accent);
+      background: var(--color-accent-soft);
+      vertical-align: 2px;
+    }
+
+    /* ---------- Tab-urile: control segmentat cu cursor care alunecă ----------
+     * Cursorul e un ::before mutat cu :has(). Fără JS: switchTab() schimbă doar aria-current. */
+    .nav-tabs {
+      position: relative;
+      isolation: isolate;
+      padding: 3px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--color-bg-input) 80%, transparent);
+    }
+    .nav-tabs::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      width: calc(50% - 5px);
+      border-radius: 9px;
+      background: var(--color-bg-elevated);
+      box-shadow: var(--edge-light), 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 0 0 1px var(--color-border-strong);
+      transition: transform 380ms var(--ease-spring);
+    }
+    .nav-tabs:has(#tab-config[aria-current="page"])::before { transform: translateX(calc(100% + 4px)); }
+    .nav-tab {
+      flex: 1 1 0;
+      min-width: 112px;
+      border-radius: 9px;
+    }
+    /* Cursorul care alunecă cere :has(). Browserele fără el (Firefox < 121) păstrează
+       evidențierea clasică pe tab, deci nu ajung niciodată cu cursorul pe tab-ul greșit. */
+    .nav-tabs::before { display: none; }
+    @supports selector(:has(a)) {
+      .nav-tabs::before { display: block; }
+      .nav-tab[aria-current="page"] { background: transparent; box-shadow: none; }
+    }
+
+    /* ---------- Butoane ---------- */
+    .btn {
+      border-radius: var(--radius-sm);
+      transition: background-color 160ms, border-color 160ms, color 160ms, box-shadow 220ms var(--ease-out), transform 120ms var(--ease-out);
+      box-shadow: var(--edge-light);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn-primary {
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%);
+      box-shadow: var(--edge-light), 0 6px 18px -8px rgba(16, 185, 129, 0.7);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: var(--glow-accent); }
+    .btn-sm { border-radius: 9px; }
+
+    /* ---------- Carduri ---------- */
+    .card {
+      position: relative;
+      border-radius: var(--radius-lg);
+      background-image: var(--surface-sheen);
+      box-shadow: var(--edge-light), var(--shadow-card);
+      transition: border-color 240ms var(--ease-out);
+    }
+    .card:hover { border-color: var(--color-border-strong); }
+    .section-header { align-items: flex-start; }
+    .section-title { display: flex; align-items: center; gap: 10px; font-size: 1.02rem; letter-spacing: -0.015em; }
+
+    /* Iconițele din titluri stau într-o „plăcuță” mică, ca aplicațiile din Setările iOS. */
+    .wm-icon { width: 18px; height: 18px; flex: 0 0 auto; display: inline-block; vertical-align: middle; }
+    .section-title > .wm-icon {
+      width: 30px;
+      height: 30px;
+      padding: 6px;
+      border-radius: 9px;
+      color: var(--color-accent);
+      background: var(--color-accent-soft);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
+    }
+
+    /* ---------- KPI ---------- */
+    .kpi-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .kpi-head .kpi-label { margin: 0; }
+    .kpi-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      color: var(--color-accent);
+      background: var(--color-accent-soft);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
+    }
+    .kpi-icon svg { width: 18px; height: 18px; }
+    .kpi-grid .card:nth-child(3) .kpi-icon {
+      color: var(--color-info);
+      background: color-mix(in srgb, var(--color-info) 14%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-info) 25%, transparent);
+    }
+    .kpi-value { font-size: 2.1rem; letter-spacing: -0.035em; font-weight: 700; }
+    .kpi-label { letter-spacing: 0.08em; font-size: 0.72rem; }
+
+    /* ---------- Insigne de stare ---------- */
+    .badge { padding: 4px 10px 4px 8px; font-weight: 600; letter-spacing: 0.01em; }
+    .badge-icon { width: 13px; height: 13px; flex: 0 0 auto; }
+    /* „Funcționează” respiră încet. Un panou unde totul e verde trebuie totuși să pară viu. */
+    .target-card .badge-ok .badge-icon { animation: wm-breathe 3.2s ease-in-out infinite; }
+
+    /* ---------- Cardurile de site ---------- */
+    .target-card {
+      border-radius: var(--radius-lg);
+      background-image: var(--surface-sheen);
+      transition: transform 260ms var(--ease-out), border-color 240ms, box-shadow 260ms var(--ease-out);
+    }
+    .target-card:hover { transform: translateY(-2px); border-color: var(--color-border-strong); }
+    .target-metrics { border-radius: 12px; }
+
+    /* ---------- Comutatoare iOS ----------
+     * Un checkbox real (tastatură, cititor de ecran, form.reset() funcționează), îmbrăcat ca switch.
+     * role="switch" e pus în markup: cititorul de ecran spune „pornit / oprit”, nu „bifat”. */
+    .switch-item input[type="checkbox"] {
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      flex: 0 0 auto;
+      width: var(--switch-w);
+      height: var(--switch-h);
+      margin: 0;
+      border-radius: 999px;
+      background: var(--switch-off);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+      cursor: pointer;
+      transition: background-color 260ms var(--ease-out), box-shadow 260ms var(--ease-out);
+    }
+    .switch-item input[type="checkbox"]::before {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: var(--switch-knob);
+      height: var(--switch-knob);
+      border-radius: 50%;
+      background: var(--knob);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28), 0 1px 1px rgba(0, 0, 0, 0.16);
+      transition: transform 340ms var(--ease-spring), width 200ms var(--ease-out);
+    }
+    /* Ca pe iPhone: cât ții degetul apăsat, bila se lățește spre direcția în care va pleca. */
+    .switch-item input[type="checkbox"]:active::before { width: calc(var(--switch-knob) + 6px); }
+    .switch-item input[type="checkbox"]:checked {
+      background: var(--color-accent);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06), 0 0 18px -4px color-mix(in srgb, var(--color-accent) 70%, transparent);
+    }
+    .switch-item input[type="checkbox"]:checked::before { transform: translateX(calc(var(--switch-w) - var(--switch-knob) - 4px)); }
+    .switch-item input[type="checkbox"]:checked:active::before { transform: translateX(calc(var(--switch-w) - var(--switch-knob) - 10px)); }
+    .switch-item input[type="checkbox"]:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; }
+    .switch-item input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Lista de comutatoare = „inset grouped list” din Setările iOS: rânduri cu linii subțiri între ele. */
+    .switch-list { gap: 0; padding: 0 14px; border-radius: 14px; }
+    .switch-item { min-height: 54px; padding: 10px 0; font-size: 0.9rem; }
+    .switch-item + .switch-item { border-top: 1px solid var(--color-border); }
+
+    /* ---------- Câmpuri ---------- */
+    .input, .textarea, select.input {
+      border-radius: var(--radius-sm);
+      transition: border-color 160ms, box-shadow 220ms var(--ease-out), background-color 160ms;
+    }
+    .input:focus, .textarea:focus {
+      border-color: var(--color-accent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 18%, transparent);
+      outline: none;
+    }
+
+    /* ---------- Filtre grafic și tabel ---------- */
+    .pill-btn { transition: background-color 160ms, border-color 160ms, color 160ms, transform 120ms var(--ease-out); }
+    .pill-btn:active { transform: scale(0.96); }
+    .chart-shell { border-radius: 14px; }
+    .table-wrap { border-radius: 14px; }
+
+    /* ---------- Webhook custom ---------- */
+    .cw-url-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+    .cw-header-row { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 10px; }
+    .cw-fields { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .cw-chip {
+      min-height: 28px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font: 500 0.74rem var(--font-mono);
+      color: var(--color-info);
+      background: color-mix(in srgb, var(--color-info) 9%, transparent);
+      border-color: color-mix(in srgb, var(--color-info) 26%, transparent);
+      box-shadow: none;
+    }
+    .cw-chip:hover:not(:disabled) { border-color: var(--color-info); }
+    .cw-advanced {
+      border: 1px solid var(--color-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      background: var(--color-bg-input);
+    }
+    .cw-advanced summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+      color: var(--color-text-secondary);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cw-advanced summary::-webkit-details-marker { display: none; }
+    .cw-advanced summary::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(-45deg);
+      transition: transform 240ms var(--ease-spring);
+    }
+    .cw-advanced[open] summary::before { transform: rotate(45deg); }
+    .cw-body { min-height: 120px; resize: vertical; }
+
+    /* Lista de webhook-uri custom: fiecare e o „foaie” mai joasă în card, numerotată ca pașii. */
+    .cw-list { gap: 14px; margin-top: 4px; }
+    .cw-item {
+      gap: 14px;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--color-border);
+      background: color-mix(in srgb, var(--color-bg-input) 60%, transparent);
+      animation: wm-enter 360ms var(--ease-out) both;
+    }
+    .cw-item[data-dirty="1"] { border-color: color-mix(in srgb, var(--color-warn) 45%, var(--color-border)); }
+    .cw-item-head { display: flex; align-items: center; gap: 10px; }
+    .cw-item-num {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      font: 700 0.76rem var(--font-mono);
+      color: var(--color-info);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-info) 50%, transparent);
+    }
+    .cw-label { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+    .cw-item-head .badge { white-space: nowrap; flex: 0 0 auto; }
+    .cw-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-ghost-danger {
+      margin-left: auto;
+      color: var(--color-danger);
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .btn-ghost-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 10%, transparent); border-color: color-mix(in srgb, var(--color-danger) 35%, transparent); }
+    .cw-add {
+      width: 100%;
+      min-height: 46px;
+      border-style: dashed;
+      border-width: 1.5px;
+      color: var(--color-accent);
+      background: transparent;
+      box-shadow: none;
+    }
+    .cw-add:hover:not(:disabled) { background: var(--color-accent-soft); border-color: var(--color-accent); }
+    .cw-empty { text-align: center; padding: 8px 0; }
+
+    /* ---------- Toast: plutește de jos, din sticlă ---------- */
+    .toast {
+      border-radius: 14px;
+      background-color: var(--glass);
+      -webkit-backdrop-filter: saturate(160%) blur(16px);
+      backdrop-filter: saturate(160%) blur(16px);
+      box-shadow: var(--shadow-float);
+      animation: wm-rise 420ms var(--ease-spring);
+    }
+
+    /* ---------- Intrarea ----------
+     * O singură dată, la încărcare: cardurile urcă 8 px, decalat. Fără bucle, fără scroll-jacking. */
+    .kpi-grid > .card, .view-panel .stack-col > .card, .view-panel .stack-col > section {
+      animation: wm-enter 620ms var(--ease-out) both;
+    }
+    .kpi-grid > .card:nth-child(2) { animation-delay: 50ms; }
+    .kpi-grid > .card:nth-child(3) { animation-delay: 100ms; }
+    .kpi-grid > .card:nth-child(4) { animation-delay: 150ms; }
+    .view-panel .stack-col > :nth-child(2) { animation-delay: 180ms; }
+    .view-panel .stack-col > :nth-child(3) { animation-delay: 240ms; }
+    .view-panel .stack-col > :nth-child(n+4) { animation-delay: 300ms; }
+
+    @keyframes wm-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes wm-rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+    @keyframes wm-ping { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+    @keyframes wm-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+    /* ===================================================================================
+     * v6.2 — ordinea logică și „momentul” de la deschidere
+     * =================================================================================== */
+
+    /* ---------- Hero: starea într-o frază ----------
+     * Culoarea vine dintr-o singură variabilă (--hero-c), schimbată de data-state. Radarul, inelele,
+     * marginea și haloul o moștenesc toate: o stare nouă = o linie de CSS. */
+    .hero {
+      --hero-c: var(--color-accent);
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 22px 26px;
+      border-radius: 24px;
+      border: 1px solid color-mix(in srgb, var(--hero-c) 30%, var(--color-border));
+      background:
+        radial-gradient(520px 220px at 0% 50%, color-mix(in srgb, var(--hero-c) 16%, transparent), transparent 70%),
+        var(--surface-sheen),
+        var(--color-bg-surface);
+      box-shadow: var(--edge-light), var(--shadow-card);
+      overflow: hidden;
+      animation: wm-enter 620ms var(--ease-out) both;
+    }
+    .hero[data-state="bad"] { --hero-c: var(--color-danger); }
+    .hero[data-state="idle"], .hero[data-state="empty"] { --hero-c: var(--color-warn); }
+    .hero-radar {
+      position: relative;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      color: var(--hero-c);
+      background: color-mix(in srgb, var(--hero-c) 14%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hero-c) 35%, transparent), 0 0 32px -6px color-mix(in srgb, var(--hero-c) 60%, transparent);
+    }
+    .hero-glyph { width: 30px; height: 30px; }
+    .hero-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--hero-c);
+      opacity: 0;
+      animation: wm-radar 3s var(--ease-out) infinite;
+    }
+    .hero-ring + .hero-ring { animation-delay: 1.5s; }
+    /* Când totul e oprit sau gol, radarul nu „scanează”: n-ar fi adevărat. */
+    .hero[data-state="idle"] .hero-ring, .hero[data-state="empty"] .hero-ring { animation: none; }
+    .hero[data-state="bad"] .hero-ring { animation-duration: 1.6s; }
+    .hero-title { margin: 0; font-size: clamp(1.25rem, 1rem + 1.2vw, 1.7rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+    .hero-sub { margin: 6px 0 0; color: var(--color-text-secondary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+
+    /* ---------- Graficul ---------- */
+    .chart-line { filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--color-accent) 35%, transparent)); }
+    .chart-now { transform-box: fill-box; transform-origin: center; animation: wm-now 2.4s ease-out infinite; }
+
+    /* ---------- Setări: navigare + grupe numerotate ---------- */
+    #panel-config { display: flex; flex-direction: column; gap: 34px; }
+    .cfg-nav {
+      position: sticky;
+      top: 76px;
+      z-index: 20;
+      display: flex;
+      gap: 4px;
+      align-self: center;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass);
+      -webkit-backdrop-filter: saturate(160%) blur(16px);
+      backdrop-filter: saturate(160%) blur(16px);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-float);
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    .cfg-nav::-webkit-scrollbar { display: none; }
+    .cfg-nav a {
+      flex: 0 0 auto;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--color-text-secondary);
+      text-decoration: none;
+      transition: background-color 200ms var(--ease-out), color 200ms;
+    }
+    .cfg-nav a:hover { color: var(--color-text-primary); }
+    .cfg-nav a[aria-current] { color: var(--color-accent); background: var(--color-accent-soft); }
+    .cfg-nav a:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+
+    .cfg-group { position: relative; scroll-margin-top: 140px; }
+    .cfg-group-head { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 16px 2px; }
+    /* Pașii 1–5 legați printr-o linie: setările se citesc ca un traseu, nu ca o grămadă. */
+    .cfg-step {
+      position: relative;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      font: 700 0.82rem var(--font-mono);
+      color: var(--color-accent);
+      background: var(--color-bg-canvas);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 55%, transparent), 0 0 18px -6px var(--color-accent);
+    }
+    .cfg-group:not(:last-of-type) .cfg-step::after {
+      content: "";
+      position: absolute;
+      top: 34px;
+      left: 50%;
+      width: 1.5px;
+      height: 26px;
+      transform: translateX(-50%);
+      background: linear-gradient(var(--color-accent), transparent);
+      opacity: 0.45;
+    }
+    .cfg-group-title { margin: 3px 0 0; font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; }
+    .cfg-group-desc { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 0.88rem; }
+
+    .cfg-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .cfg-single { display: grid; }
+    /* Un card singur pe toată lățimea: butonul nu se lățește după el. Un buton roșu de 900 px țipă. */
+    .cfg-single .card .btn { align-self: flex-start; width: auto; }
+    /* Zidărie fără JavaScript: coloane CSS. Ordinea de citire rămâne cea logică, sus-jos, stânga-dreapta. */
+    .cfg-masonry { column-count: 2; column-gap: 18px; }
+    .cfg-masonry > .card { break-inside: avoid; margin: 0 0 18px; }
+    .cfg-masonry > .card:last-child { margin-bottom: 0; }
+    .cfg-group .card { animation: none; }
+    .card > .section-header .section-title { font-size: 1rem; }
+
+    /* Discord: ID-urile sunt lungi, câmpul de mențiune stă lângă alegere. */
+    .dc-mention-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .dc-dup { color: var(--color-warn); }
+
+    @keyframes wm-radar { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.9); opacity: 0; } }
+    @keyframes wm-now { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    @media (max-width: 980px) {
+      .cfg-pair { grid-template-columns: 1fr; }
+      .cfg-masonry { column-count: 1; }
+    }
+
+    @media (max-width: 640px) {
+      /* Pe telefon bara de sus are trei rânduri: lipită sus ar mânca un sfert din ecran. Aici defilează. */
+      .topbar { position: relative; }
+      .nav-tabs { width: 100%; order: 3; }
+      .nav-tab { min-width: 0; }
+      /* KPI-urile în 2×2: cele patru cifre importante încap într-un singur ecran. */
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .kpi-grid .card { padding: 14px; }
+      .kpi-head { margin-bottom: 10px; gap: 8px; }
+      .kpi-icon { width: 28px; height: 28px; border-radius: 8px; }
+      .kpi-icon svg { width: 15px; height: 15px; }
+      .kpi-label { font-size: 0.62rem; letter-spacing: 0.06em; }
+      .kpi-value { font-size: 1.45rem; }
+      .kpi-meta { font-size: 0.72rem; }
+      .cw-url-row, .cw-header-row, .dc-mention-row { grid-template-columns: 1fr; }
+      .hero { padding: 16px 18px; gap: 14px; border-radius: 20px; }
+      .hero-radar { width: 48px; height: 48px; }
+      .hero-glyph { width: 22px; height: 22px; }
+      .cfg-nav { top: 8px; align-self: stretch; justify-content: space-between; gap: 0; }
+      /* Toate cele cinci încap pe 360 px: un meniu ascuns după margine e un meniu pe care nu-l găsește nimeni. */
+      .cfg-nav a { padding: 7px 8px; font-size: 0.74rem; }
+      .cfg-group { scroll-margin-top: 70px; }
+    }
+
+    /* Mișcarea e decor. Cine a cerut-o oprită din sistem o primește oprită complet. */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+      /* Setările de verificare din „Când verifică”: radio-urile pe un rând, cifrele alături, pe telefon una sub alta. */
+    .mon-form { margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+    .mon-choices { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .mon-radios { display: flex; flex-wrap: wrap; gap: 8px; }
+    .mon-radio {
+      display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px;
+      border: 1px solid var(--color-border); border-radius: 999px; cursor: pointer;
+      color: var(--color-text-primary); background: var(--color-bg-input);
+    }
+    .mon-radio input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); }
+    .mon-radio:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-soft); }
+    .mon-radio:has(input:focus-visible) { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+    .mon-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 640px) { .mon-numbers { grid-template-columns: 1fr; } }
+    /* Cerința de cont Workspace se vede înainte de comutator: nu afli abia după ce n-ai găsit butonul în Chat. */
+    .gc-workspace { margin: 0; padding: 10px 12px; border-left: 3px solid var(--color-warn); background: var(--color-warn-soft); border-radius: 8px; color: var(--color-text-primary); }
+
+    /* Serviciu oprit și strâns: rămân titlul, insigna și butonul care îl deschide. */
+    .card.is-folded > :not(.section-header) { display: none; }
+    .card.is-folded .section-desc { display: none; }
+    .card.is-folded { padding-top: 14px; padding-bottom: 14px; gap: 0; }
+    .card.is-folded > .section-header { margin-bottom: 0; align-items: center; }
+    .card > .section-header { flex-wrap: wrap; }
+    .fold-btn { margin-left: auto; }
+    .collapse-switch { margin: 0 0 18px; }
+    .fold-hint { display: block; margin-top: 2px; }
+    .brand-by { display: inline-block; font-size: 0.75rem; color: var(--color-text-secondary); text-decoration: none; }
+    .brand-by:hover, .brand-by:focus-visible { color: var(--color-accent); text-decoration: underline; }
+    /* Despre autor: o frază la vedere, restul după buton. */
+    .about-card { display: flex; flex-direction: column; gap: 10px; }
+    .about-brand { margin: 0; font-weight: 600; color: var(--color-text-primary); }
+    .about-lead, .about-more p { margin: 0; color: var(--color-text-secondary); line-height: 1.6; }
+    .about-more { display: flex; flex-direction: column; gap: 10px; }
+    .about-more[hidden] { display: none; }
+    .about-motto { font-style: italic; }
+    .about-card a { color: var(--color-accent); }
+    .about-toggle { align-self: flex-start; }
+
+    /* Text doar pentru cititorul de ecran: există în pagină, dar nu ocupă loc pe ecran. */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
+</style>

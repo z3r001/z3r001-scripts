@@ -1,0 +1,395 @@
+Website Monitor v6.4 — rezultatele testelor, 2026-12-28
+
+=== Varianta Google Apps Script ===
+$ node tests/monitor.test.js
+PASS  module: 40 ordini aleatoare de încărcare, zero erori, același rezultat
+PASS  module: canalele sunt un registru, nu if-uri împrăștiate
+PASS  ui: scriptul panoului se compilează întreg, fără declarații duble între module
+PASS  limbă: engleza e implicită peste tot
+PASS  limbă: schimbarea pe română traduce alertele, panoul și dicționarul
+PASS  limbă: toate cele 14 pachete se încarcă și au aceleași chei
+PASS  limbă: cod necunoscut sau periculos → engleză, nu crash
+PASS  limbă: pluralele CLDR (ro, pl, ru, cs, fr)
+PASS  limbă: cheie lipsă apare ca atare, parametrii lipsă rămân vizibili
+PASS  limbă: jurnalul vechi în română e înțeles după trecerea la v6
+PASS  securitate: străinul primește „Access denied” la panou și la API
+PASS  securitate: webhook doar https, fără adrese interne
+PASS  securitate: URL-ul webhook nu ajunge niciodată în browser
+PASS  securitate: rând păstrat prin keep nu pierde URL-ul real
+PASS  securitate: CSV fără injecție de formule
+PASS  securitate: destinatari validați și plafonați
+PASS  securitate: boot JSON nu poate închide tag-ul <script>
+PASS  webhook: JSON generic cu câmp „speech” pentru Home Assistant + semnătură HMAC corectă
+PASS  webhook: IFTTT primește value1..3, ntfy primește topic + prioritate
+PASS  webhook: Discord și Slack primesc formatul lor
+PASS  webhook: testul raportează câte au ajuns; respins → eroare clară
+PASS  webhook custom: doar adresa → POST cu JSON-ul standard, semnat, livrat
+PASS  webhook custom: șablon JSON → valorile cu ghilimele nu sparg JSON-ul, antetul pleacă
+PASS  webhook custom: text simplu și GET cu câmpuri codate în adresă
+PASS  webhook custom: validare — https public, câmpuri doar după domeniu, antete curate
+PASS  webhook custom: adresa și valoarea antetului nu ajung în browser; gol = păstrează, „-” = șterge
+PASS  webhook custom: testul merge și cu bifa oprită; eroarea nu dezvăluie adresa
+PASS  webhook custom: picat nu blochează Telegram; configurație coruptă nu trimite nimic
+PASS  webhook custom: listă de până la 10, fiecare în setarea lui; al 11-lea refuzat; ștergere
+PASS  webhook custom: cel unic din v6.1 apare primul și e mutat în listă la prima salvare
+PASS  webhook custom: limita de 9 KB, tokenul rămâne doar pe același server, redirecturi blocate cu antet
+PASS  ARGUS #2: un preset livrat parțial nu se retrimite; restul pleacă tura următoare
+PASS  ARGUS #1/#10: preset Discord cu thread_id; discordapp.com = discord.com la deduplicare
+PASS  ARGUS #3: după termenul de trimitere nu mai pornește nicio cerere; starea se salvează
+PASS  ARGUS #4: IPv6 literal și .internal refuzate
+PASS  ARGUS #11/#12: durata unui lot nu e raportată drept timp de răspuns; Discord se oprește și cu ID gol
+PASS  discord: alertă → POST ?wait=true, embed colorat cu câmpuri, nimeni pingat implicit
+PASS  discord: rol pingat doar la probleme; revenirea vine fără sunet (flag 1<<12)
+PASS  discord: 25 de site-uri picate → mesaje de max 10 embed-uri și 6000 caractere, niciunul pierdut
+PASS  discord: 429 — ascultă retry_after scurt; peste 5 s renunță curat și reîncearcă tura următoare
+PASS  discord: validare, normalizare, fir, și tokenul nu iese niciodată spre browser sau log
+PASS  discord: aceeași adresă și pe card și ca preset → un singur mesaj; config coruptă nu trimite
+PASS  timeout: din setările rapide (implicit 10 s), nu 360 s implicit (UrlFetchApp.timeoutSeconds)
+PASS  e-mail: link spre foaie ca în scriptul original, fără atașament
+PASS  e-mail: modul „both” → link + CSV traduse
+PASS  e-mail: fără foaie, „link” cade elegant pe atașament
+PASS  e-mail: SSL galben, revenire verde, cu durata
+PASS  e-mail: cod HTTP explicat omenește
+PASS  e-mail: dacă atașamentul pică, alerta pleacă oricum
+PASS  e-mail: cotă epuizată → reîncearcă tura următoare
+PASS  e-mail: testul arată toate culorile și linkul spre foaie
+PASS  e-mail: setarea veche „atașează: true” devine „both”
+PASS  calendar: ciclu complet roșu → extins → verde, în limba aleasă
+PASS  calendar: calendarul dedicat vechi (Incidente) e refolosit, nu clonat
+PASS  regresie: URL cu „timeout” nu păcălește clasificarea
+PASS  regresie: Telegram împarte alerta lungă sub 4096
+PASS  regresie: „Check now” spune clar când altă verificare rulează
+PASS  regresie: uptime pe 7 zile din contorul zilnic
+PASS  regresie: un canal picat, altul merge → livrat
+PASS  regresie: fără niciun canal, monitorul merge și avertizează
+PASS  regresie: stare v5.1 fără câmpuri noi se citește curat
+
+61/61 teste trecute
+
+$ node tests/monitor.test.js dist
+PASS  module: 40 ordini aleatoare de încărcare, zero erori, același rezultat
+PASS  module: canalele sunt un registru, nu if-uri împrăștiate
+PASS  ui: scriptul panoului se compilează întreg, fără declarații duble între module
+PASS  limbă: engleza e implicită peste tot
+PASS  limbă: schimbarea pe română traduce alertele, panoul și dicționarul
+PASS  limbă: toate cele 14 pachete se încarcă și au aceleași chei
+PASS  limbă: cod necunoscut sau periculos → engleză, nu crash
+PASS  limbă: pluralele CLDR (ro, pl, ru, cs, fr)
+PASS  limbă: cheie lipsă apare ca atare, parametrii lipsă rămân vizibili
+PASS  limbă: jurnalul vechi în română e înțeles după trecerea la v6
+PASS  securitate: străinul primește „Access denied” la panou și la API
+PASS  securitate: webhook doar https, fără adrese interne
+PASS  securitate: URL-ul webhook nu ajunge niciodată în browser
+PASS  securitate: rând păstrat prin keep nu pierde URL-ul real
+PASS  securitate: CSV fără injecție de formule
+PASS  securitate: destinatari validați și plafonați
+PASS  securitate: boot JSON nu poate închide tag-ul <script>
+PASS  webhook: JSON generic cu câmp „speech” pentru Home Assistant + semnătură HMAC corectă
+PASS  webhook: IFTTT primește value1..3, ntfy primește topic + prioritate
+PASS  webhook: Discord și Slack primesc formatul lor
+PASS  webhook: testul raportează câte au ajuns; respins → eroare clară
+PASS  webhook custom: doar adresa → POST cu JSON-ul standard, semnat, livrat
+PASS  webhook custom: șablon JSON → valorile cu ghilimele nu sparg JSON-ul, antetul pleacă
+PASS  webhook custom: text simplu și GET cu câmpuri codate în adresă
+PASS  webhook custom: validare — https public, câmpuri doar după domeniu, antete curate
+PASS  webhook custom: adresa și valoarea antetului nu ajung în browser; gol = păstrează, „-” = șterge
+PASS  webhook custom: testul merge și cu bifa oprită; eroarea nu dezvăluie adresa
+PASS  webhook custom: picat nu blochează Telegram; configurație coruptă nu trimite nimic
+PASS  webhook custom: listă de până la 10, fiecare în setarea lui; al 11-lea refuzat; ștergere
+PASS  webhook custom: cel unic din v6.1 apare primul și e mutat în listă la prima salvare
+PASS  webhook custom: limita de 9 KB, tokenul rămâne doar pe același server, redirecturi blocate cu antet
+PASS  ARGUS #2: un preset livrat parțial nu se retrimite; restul pleacă tura următoare
+PASS  ARGUS #1/#10: preset Discord cu thread_id; discordapp.com = discord.com la deduplicare
+PASS  ARGUS #3: după termenul de trimitere nu mai pornește nicio cerere; starea se salvează
+PASS  ARGUS #4: IPv6 literal și .internal refuzate
+PASS  ARGUS #11/#12: durata unui lot nu e raportată drept timp de răspuns; Discord se oprește și cu ID gol
+PASS  discord: alertă → POST ?wait=true, embed colorat cu câmpuri, nimeni pingat implicit
+PASS  discord: rol pingat doar la probleme; revenirea vine fără sunet (flag 1<<12)
+PASS  discord: 25 de site-uri picate → mesaje de max 10 embed-uri și 6000 caractere, niciunul pierdut
+PASS  discord: 429 — ascultă retry_after scurt; peste 5 s renunță curat și reîncearcă tura următoare
+PASS  discord: validare, normalizare, fir, și tokenul nu iese niciodată spre browser sau log
+PASS  discord: aceeași adresă și pe card și ca preset → un singur mesaj; config coruptă nu trimite
+PASS  timeout: din setările rapide (implicit 10 s), nu 360 s implicit (UrlFetchApp.timeoutSeconds)
+PASS  e-mail: link spre foaie ca în scriptul original, fără atașament
+PASS  e-mail: modul „both” → link + CSV traduse
+PASS  e-mail: fără foaie, „link” cade elegant pe atașament
+PASS  e-mail: SSL galben, revenire verde, cu durata
+PASS  e-mail: cod HTTP explicat omenește
+PASS  e-mail: dacă atașamentul pică, alerta pleacă oricum
+PASS  e-mail: cotă epuizată → reîncearcă tura următoare
+PASS  e-mail: testul arată toate culorile și linkul spre foaie
+PASS  e-mail: setarea veche „atașează: true” devine „both”
+PASS  calendar: ciclu complet roșu → extins → verde, în limba aleasă
+PASS  calendar: calendarul dedicat vechi (Incidente) e refolosit, nu clonat
+PASS  regresie: URL cu „timeout” nu păcălește clasificarea
+PASS  regresie: Telegram împarte alerta lungă sub 4096
+PASS  regresie: „Check now” spune clar când altă verificare rulează
+PASS  regresie: uptime pe 7 zile din contorul zilnic
+PASS  regresie: un canal picat, altul merge → livrat
+PASS  regresie: fără niciun canal, monitorul merge și avertizează
+PASS  regresie: stare v5.1 fără câmpuri noi se citește curat
+
+61/61 teste trecute
+
+$ node tests/regression.test.js
+[PASS] F0 — Trigger-ul de timp respectă intervalul fiecărui site
+        site la 10 min, 30 de minute de trigger: 3 verificări (corect: 3)
+[PASS] F1 — Telegram nu retrimite bucățile deja livrate
+        s00 a ajuns în 1 mesaj(e) reușite pe Telegram
+[PASS] F2 — Un Cache rămas în urmă nu mai bate Properties
+        Properties=1, motorul citește=1
+[PASS] F3 — Site șters și readăugat pornește curat
+        stare după readăugare: OPERATIONAL/OPERATIONAL
+[PASS] F4 — Salvarea din panou nu mai e suprascrisă de tura în curs
+        apiSaveTargets a cerut blocajul de 1 ori
+[PASS] F5 — Reset-ul din panou ia blocajul
+        apiResetStates a cerut blocajul de 1 ori
+[PASS] F6 — Cota Google de 90 min/zi nu se poate termina, oricare ar fi intervalul și oricât ar tăcea site-urile
+        1 site(s) căzute, la 1 min, timeout 10 s: 73 min/zi, 223 verificări; 3 site(s) căzute, la 1 min, timeout 30 s: 80 min/zi, 250 verificări; 3 site(s) căzute, la 5 min, timeout 30 s: 77 min/zi, 405 verificări; 1 site(s) căzute, la 10 min, timeout 10 s: 28 min/zi, 144 verificări; 5 site(s) căzute, la 10 min, timeout 30 s: 69 min/zi, 375 verificări
+[PASS] F7 — Cota UrlFetch epuizată nu mai e „site picat”
+        stare OPERATIONAL, e-mailuri trimise: 0
+[PASS] F8 — Pauza din panou nu se mai numără drept cădere
+        durata raportată: 0 min, alerte de revenire: 0, blocul din Calendar: 0.001 zile
+[PASS] N3 — Guvernatorul rărește site-urile picate aproape de cotă
+        site picat, interval 1 min, peste prag: 0 verificări în 14 minute
+[PASS] N4 — Doar domeniul („z3r0.go.ro”) e acceptat și primește https://
+        z3r0.go.ro → https://z3r0.go.ro/
+[PASS] N5 — Semnătura webhook: UTF-8 explicit + oră semnată, cea veche neschimbată
+        v1 ok, v2 ok, set de caractere: UTF-8
+[PASS] N6 — E-mailul se poate opri chiar dacă în câmp e o adresă greșită
+        oprit, adresa păstrată: owner@gmail.com
+[PASS] N7 — Intervalul se măsoară de la pornirea verificării (un site lent nu sare un slot)
+        verificat la minutele: 0,10,20,30
+[PASS] N8 — Timeout-ul vine din setări; un site deja picat primește cel mult 10 s
+        timeout pe verificări: 25,25,10 s
+[PASS] Q1 — Pornirile goale trec doar prin poartă: fără blocaj, fără citirea Properties
+        8 porniri goale: 0 blocaje, 0 citiri Properties; la minutul 10: 1 verificare
+[PASS] Q2 — Poarta se redeschide imediat după o schimbare din panou
+        site-ul adăugat e verificat la tura următoare
+[PASS] Q3 — Bugetul amână site-urile care nu încap și le verifică pe rând, nu le uită
+        cu 50 s rămase din buget, timeout 30 s: 1 site verificat (a), restul amânate
+[PASS] S1 — Setări rapide: validează, salvează cheile vechi, pune trigger-ul pe intervalul ales
+        valori greșite: respins, respins, respins, respins; trigger: 5 min; străin: refuzat
+[PASS] S2 — Reverificările din setări chiar schimbă pragul: 0 → alertă din primul eșec, 2 → după al treilea
+        alerta pleacă după eșecul nr.: 0 reverificări → 1, 1 → 2, 2 → 3
+[PASS] B1 — Nimic din ce pleacă în afară nu poartă versiunea sau tulceni.ro
+        28 mesaje verificate (2 e-mailuri, 1 evenimente), scăpări: 0
+[PASS] E1 — Timeout-ul în română („Expirare”) e raportat ca timeout, nu „motiv neclar”
+        Expirare → TIMEOUT; 29,4 s din 30 → TIMEOUT; Adresă indisponibilă → DNS_FAILED; eroare rapidă → UNKNOWN; „timeout-shop.ro” → UNKNOWN
+[PASS] E2 — Cota epuizată în română sau în altă limbă: tura e neverificată, nu „site picat”
+        Serviciul a fost apelat de pr… → Google; Service invoked too many time… → Google; ienst wurde zu oft aufgerufen… → Google; Expirare: https://z3r0.go.ro/… → site
+[PASS] R1 — Alerta de revenire pleacă și după 14 ore în care scriptul n-a rulat (noaptea 27–28 decembrie)
+        la cădere: 1 e-mail; la revenire: ✅ z3r0.go.ro is back up after 14 hours and 40 minutes
+[PASS] G1 — Google Chat: adresa se validează și se curăță; tokenul nu ajunge în panou
+        adrese greșite: respins, respins, respins; parametru străin scos: true; token în panou: nu
+[PASS] G2 — Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de Google
+        4 mesaje (2 căderi + 2 reveniri); fir a: wm-6fc578c76851f8b6c885e72b=wm-6fc578c76851f8b6c885e72b; fir b: wm-1d66d3ad1834c68cb94cce86=wm-1d66d3ad1834c68cb94cce86
+[PASS] G3 — Google Chat pus și pe card, și în lista de webhook-uri: pleacă o singură dată
+        1 mesaj(e) în Google Chat pentru o cădere
+[PASS] S3 — Din panou, salvarea setărilor nu pornește o verificare oprită; din pagina rapidă, da
+        oprită + salvat din panou: 0 trigger; pornită + salvat: la 1 min; din pagina rapidă: 1 trigger
+[PASS] C1 — O cădere + o revenire = exact 2 mesaje Telegram
+        2 mesaje
+[PASS] C2 — Un singur eșec scurt nu trimite nicio alertă
+        0 mesaje
+[PASS] C3 — Redenumirea păstrează istoricul site-ului
+        verificări moștenite: 3
+[PASS] C4 — Telegram la 30 de site-uri: fiecare site apare o dată, nicio bucată peste 4096
+        3 bucăți, cea mai lungă 3758 caractere
+[PASS] C5 — Panoul refuză pe oricine nu e proprietarul
+        refuzat
+
+33/33 teste trecute pe dist/Code.gs
+
+$ node tests/e2e-a11y.js
+[PASS] K1 contoarele de stare nu trec de numărul site-urilor
+        „1 / 2” · „1 site are probleme”
+[PASS] rezumatul verificării automate spune intervalul, timeout-ul și cota
+        Interval: 10 min · Timeout: 10 s · Reverificări înainte de alertă: 2 · Folosit în ultimele 24 de ore: 0 din 76 min
+[PASS] graficul are un text echivalent pentru cititorul de ecran
+        „Graficul timpului de răspuns Ce arată graficul, punct cu punct: z3r0.go.ro, picat, 2026-12-20 11:01:00; nou, merge, cod 200 · 0 ms, 2026-12-”
+[PASS] niciun „>” rătăcit în textul paginii
+[PASS] axe WCAG 2.1 AA pe panou (dashboard)
+[PASS] axe WCAG 2.1 AA pe panou (config)
+[PASS] axe WCAG 2.1 AA pe panou, cu cealaltă temă
+        din light în dark
+[PASS] butonul de temă își spune starea în textul vizibil
+        „Temă: întunecată”
+[PASS] serviciile oprite sunt strânse: doar titlul, insigna și butonul „Deschide”
+        7 servicii oprite, strânse
+[PASS] „Deschide” arată serviciul, spune starea și duce focusul la primul câmp
+        „Deschide: Google Chat” → deschis, focus pe gc-enabled
+[PASS] comutatorul „Strânge serviciile oprite” le deschide pe toate și se ține minte
+[PASS] „Despre autor”: o frază la vedere, restul după „Citește mai mult”
+        „Website Monitor by z3r001.github.io” · „Călin Cătălin Alexandru (z3r001) e arhitect de sisteme și pr…” · buton după: „Arată mai puțin”
+[PASS] ordinea din setări: de la ce urmărești la ce primești
+        alerte: Alerte pe e-mail → Alerte pe Telegram → Discord → Google Chat → Webhook-uri: IFTTT, Make, Zapier, Home Assistant… → Webhook-uri custom · panou: Site-urile tale → Timpul de răspuns, verificare cu verificare → Ultimele verificări
+[PASS] „Când verifică”: setările se salvează direct din panou și trigger-ul trece pe noul interval
+        trigger înainte: 10, după: 5; „Interval: 5 min · Timeout: 12 s · Reverificări înainte de alertă: 1 · Folosit în ultimele 24 de ore: 0 din 72 min”
+[PASS] cardul Google Chat: spune de la început că cere Workspace și salvează adresa mascat
+        „Merge doar pe conturile Google Workspace Business sau Enterprise. Pe u…” · insignă: Activ
+[PASS] axe WCAG 2.1 AA pe setări, după toate schimbările
+[PASS] panoul fără erori JavaScript
+[PASS] setări: valorile salvate apar bifate la deschidere
+        interval 10 min, timeout 10 s, reîncercări 2
+[PASS] setări: fiecare câmp are nume accesibil
+        input#interval-1=„1 minut”; input#interval-5=„5 minute”; input#interval-10=„10 minute”; input#timeout=„Timeout de fetch în secunde”; input#retries=„Număr de reîncercări de confirmare”; button#save=„Salvează setările”; a#back=„Înapoi la panou”
+[PASS] setări: tastatura ajunge la tot, în ordinea de sus în jos, cu focus vizibil
+        interval-10:focus vizibil → timeout:focus vizibil → retries:focus vizibil → save:focus vizibil → back:focus vizibil
+[PASS] setări: valoare greșită → focus pe câmp, aria-invalid și mesaj anunțat
+        „Timeout-ul trebuie să fie un număr întreg între 1 și 30 de secunde.”
+[PASS] setări: salvarea scrie în server, refă trigger-ul și anunță rezultatul
+        „Setările au fost salvate. Verificarea automată rulează la fiecare 5 minute. Alerta de cădere pleacă după al 2-lea eșec la rând, cam la 5 minute după prima problemă. În ultimele 24 de ore verificările au folosit 0 minute din 72 pe care Website Monitor și le permite, ca să rămână sub limita de 90 a lui Google.”
+[PASS] axe WCAG 2.1 AA pe setări
+[PASS] setări fără erori JavaScript
+
+24/24 verificări de accesibilitate trecute
+
+$ node tests/e2e-panel.js ro
+[PASS] UI ro — panoul pornește și arată cele 2 site-uri
+[PASS] UI ro — site-ul picat e marcat ca picat
+[PASS] UI ro — limba panoului e ro
+[PASS] UI ro — adaug un site doar cu domeniul (fără https://)
+[PASS] UI ro — „Verifică acum” rulează fără eroare
+[PASS] UI ro — nicio eroare JavaScript în pagină
+6/6 verificări UI trecute
+
+$ node tests/i18n-check.js
+en (English): 588 keys, missing 0, extra 0, bad 0
+de (Deutsch): 588 keys, missing 0, extra 0, bad 0
+fr (Français): 588 keys, missing 0, extra 0, bad 0
+es (Español): 588 keys, missing 0, extra 0, bad 0
+it (Italiano): 588 keys, missing 0, extra 0, bad 0
+pt (Português): 588 keys, missing 0, extra 0, bad 0
+pl (Polski): 588 keys, missing 0, extra 0, bad 0
+ro (Română): 588 keys, missing 0, extra 0, bad 0
+nl (Nederlands): 588 keys, missing 0, extra 0, bad 0
+uk (Українська): 588 keys, missing 0, extra 0, bad 0
+ru (Русский): 588 keys, missing 0, extra 0, bad 0
+cs (Čeština): 588 keys, missing 0, extra 0, bad 0
+hu (Magyar): 588 keys, missing 0, extra 0, bad 0
+el (Ελληνικά): 588 keys, missing 0, extra 0, bad 0
+
+I18N OK
+
+$ node tests/i18n-audit.js
+chei literale folosite: 490; inexistente în en: 0
+I18N: PASS
+
+$ python3 tests/e2e-ui.py
+PASS  panoul se încarcă fără nicio eroare în consolă
+PASS  hero: un site picat bate orice altă stare
+PASS  graficul desenează linii și punctul „acum”
+PASS  setările sunt în ordinea logică: site-uri → verificare → alerte → istoric → întreținere
+PASS  ierarhia de titluri e corectă (h2 grupă, h3 card)
+PASS  navigarea din setări duce la grupă și o marchează curentă
+PASS  comutatorul iOS se aprinde din click pe toată eticheta
+PASS  comutatorul merge din tastatură (Space) și are inel de focus
+PASS  ID-ul de rol apare doar când alegi rol sau persoană
+PASS  Discord → Salvează trimite exact configurația din formular
+PASS  testul Discord pleacă doar după salvare
+PASS  webhook custom: „+ Adaugă încă un webhook”, GET, câmp inserat la cursor, salvare cu id gol
+PASS  GET cu adresă salvată: câmpul nu se inserează orfan, apare explicația
+PASS  zero id-uri duplicate cu mai multe rânduri; ștergerea unei ciorne nu cheamă serverul
+PASS  ștergerea unui webhook salvat cere confirmare și trimite id-ul corect
+PASS  în germană, greacă și ucraineană nu apare nicio cheie netradusă
+PASS  pe telefon (390 px) nimic nu iese în lateral
+PASS  butoanele și comutatoarele au cel puțin 28 px pe telefon
+PASS  cu „reduce motion” din sistem nu se mișcă nimic
+
+19/19 teste E2E trecute
+
+$ node tests/regression.test.js tests/baseline/Code-v6.2-original.gs   (originalul v6.2: trebuie să pice)
+[FAIL] F0 — Trigger-ul de timp respectă intervalul fiecărui site
+[FAIL] F1 — Telegram nu retrimite bucățile deja livrate
+[FAIL] F2 — Un Cache rămas în urmă nu mai bate Properties
+[FAIL] F3 — Site șters și readăugat pornește curat
+[FAIL] F4 — Salvarea din panou nu mai e suprascrisă de tura în curs
+[FAIL] F5 — Reset-ul din panou ia blocajul
+[FAIL] F6 — Cota Google de 90 min/zi nu se poate termina, oricare ar fi intervalul și oricât ar tăcea site-urile
+[FAIL] F7 — Cota UrlFetch epuizată nu mai e „site picat”
+[FAIL] F8 — Pauza din panou nu se mai numără drept cădere
+[FAIL] N3 — Guvernatorul rărește site-urile picate aproape de cotă
+[FAIL] N4 — Doar domeniul („z3r0.go.ro”) e acceptat și primește https://
+[FAIL] N5 — Semnătura webhook: UTF-8 explicit + oră semnată, cea veche neschimbată
+[FAIL] N6 — E-mailul se poate opri chiar dacă în câmp e o adresă greșită
+[FAIL] N7 — Intervalul se măsoară de la pornirea verificării (un site lent nu sare un slot)
+[FAIL] N8 — Timeout-ul vine din setări; un site deja picat primește cel mult 10 s
+[FAIL] Q1 — Pornirile goale trec doar prin poartă: fără blocaj, fără citirea Properties
+[PASS] Q2 — Poarta se redeschide imediat după o schimbare din panou
+[FAIL] Q3 — Bugetul amână site-urile care nu încap și le verifică pe rând, nu le uită
+[FAIL] S1 — Setări rapide: validează, salvează cheile vechi, pune trigger-ul pe intervalul ales
+[FAIL] S2 — Reverificările din setări chiar schimbă pragul: 0 → alertă din primul eșec, 2 → după al treilea
+[FAIL] B1 — Nimic din ce pleacă în afară nu poartă versiunea sau tulceni.ro
+[FAIL] E1 — Timeout-ul în română („Expirare”) e raportat ca timeout, nu „motiv neclar”
+[FAIL] E2 — Cota epuizată în română sau în altă limbă: tura e neverificată, nu „site picat”
+[PASS] R1 — Alerta de revenire pleacă și după 14 ore în care scriptul n-a rulat (noaptea 27–28 decembrie)
+[FAIL] G1 — Google Chat: adresa se validează și se curăță; tokenul nu ajunge în panou
+[FAIL] G2 — Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de Google
+[PASS] G3 — Google Chat pus și pe card, și în lista de webhook-uri: pleacă o singură dată
+[FAIL] S3 — Din panou, salvarea setărilor nu pornește o verificare oprită; din pagina rapidă, da
+[PASS] C1 — O cădere + o revenire = exact 2 mesaje Telegram
+[PASS] C2 — Un singur eșec scurt nu trimite nicio alertă
+[PASS] C3 — Redenumirea păstrează istoricul site-ului
+[PASS] C4 — Telegram la 30 de site-uri: fiecare site apare o dată, nicio bucată peste 4096
+[PASS] C5 — Panoul refuză pe oricine nu e proprietarul
+8/33 teste trecute pe tests/baseline/Code-v6.2-original.gs
+
+=== Varianta Cloudflare Workers ===
+$ node tests/runtime.test.mjs
+[PASS] SHA-256 identic cu Node pe 300 de mesaje, de la 0 la 299 de octeți, cu diacritice
+[PASS] HMAC-SHA256 identic cu Node, inclusiv cu chei mai lungi de 64 de octeți
+[PASS] computeHmacSha256Signature întoarce octeți cu semn, ca la Google
+[PASS] arhiva ZIP se deschide cu unzip și are conținutul corect
+        unzip -t: No errors
+[PASS] formatDate pe ora României, iarna și vara
+        2026-12-28 12:05:09 · 2026-07-02_0230
+[PASS] MailApp.sendEmail ajunge la send_email cu HTML, text, imagini inline și atașamente
+        2 destinatari, 1 imagine inline (cid:wm_down), 1 atașament; fără legătură: refuz clar
+
+6/6 teste pe serviciile refăcute
+
+$ node tests/worker.test.mjs
+[PASS] panoul cere autentificare, /health răspunde fără
+        health 200, panou → /login, api 401
+[PASS] parola greșită e refuzată; după 5 încercări greșite urmează o pauză
+        401, 401, 401, 401, 401, 429
+[PASS] după blocaj, nici parola bună nu trece până nu expiră fereastra
+        429, cum trebuie
+[PASS] autentificarea dă cookie-ul de sesiune
+        wm_session=…; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000
+[PASS] panoul se deschide, cu limba, datele de pornire și google.script.run de pe Cloudflare
+        220 KB, fără etichete <? ?> rămase
+[PASS] pagina de setări rapide (?page=settings) se deschide
+[PASS] /api refuză cererile fără antetul X-WM-Request și metodele necunoscute
+        fără antet: 403, funcție internă: 404
+[PASS] cădere și revenire: Telegram primește exact două mesaje
+        🔴 picat is down · ✅ picat is back up
+[PASS] un site care tace e oprit la timeout-ul din setări și raportat ca timeout
+        oprit după 1010 ms, eroare: TIMEOUT
+[PASS] Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de Google
+        fir wm-a7dc2543623ed2d1bdd0683f
+[PASS] webhook semnat: semnătura calculată pe Workers e identică cu HMAC-SHA256 din Node
+        X-WM-Signature și X-WM-Signature-V2 corecte; fără marcă în cerere
+[PASS] cron-ul: fără trigger nu rulează nimic; cu trigger, verifică site-urile
+        oprit: 0 verificări, pornit: 1, a doua bătaie în același minut: 0
+[PASS] panoul arată ultimele verificări din log (foaia ținută în SQLite)
+        6 rânduri în log
+[PASS] setările rămân după repornirea obiectului (stocare durabilă)
+        Telegram configurat, site-ul salvat
+[PASS] ieșirea șterge cookie-ul
+
+15/15 teste pe worker-ul Cloudflare
+
+$ node tests/e2e-worker.mjs
+[PASS] pagina de intrare: câmp cu etichetă, parola greșită anunțată, cea bună deschide panoul
+        mesaj la greșeală: „Wrong password.”
+[PASS] adaug un site din panou, apăs „Verifică acum” și cardul îl arată picat
+[PASS] Google Calendar lipsește pe Cloudflare, iar pașii din setări rămân 1, 2, 3, 4
+        pași: 1,2,3,4
+[PASS] butonul „Ieșire” există și te scoate din panou
+        „Sign out”; axe WCAG 2.1 AA fără probleme înainte de ieșire
+[PASS] nicio eroare JavaScript
+
+5/5 verificări în browser pe worker
+
