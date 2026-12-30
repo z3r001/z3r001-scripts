@@ -1,0 +1,4 @@
+:root{--wm-bg:#0B0E14;--wm-card:#121722;--wm-border:#242E42;--wm-text:#F1F5F9;--wm-muted:#94A3B8;--wm-accent:#10B981}
+.wm-share{display:inline-flex;align-items:center;gap:.65rem;padding:.8rem 1rem;background:var(--wm-card);color:var(--wm-text);border:1px solid var(--wm-border);border-radius:12px;font:600 14px/1.2 system-ui,sans-serif;text-decoration:none;transition:border-color .15s,color .15s}
+.wm-share:hover,.wm-share:focus-visible{border-color:var(--wm-accent);color:var(--wm-accent);outline:none}
+.wm-share svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75}

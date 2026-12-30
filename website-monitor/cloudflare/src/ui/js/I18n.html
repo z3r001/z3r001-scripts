@@ -1,0 +1,72 @@
+/* ===================================================================================
+ * ui/js/I18n — traducerile din browser
+ * Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+ *
+ * Oglinda lui 01_I18n.gs: aceleași reguli de plural, același format {param}.
+ * Dicționarul vine gata îmbinat de pe server (engleza umple golurile), așa că aici
+ * nu există fallback de limbă: o cheie lipsă apare ca atare, ca s-o vezi și s-o repari.
+ * =================================================================================== */
+
+const I18N_RULES = {
+  one_other: n => (n === 1 ? "one" : "other"),
+  fr: n => (n === 0 || n === 1 ? "one" : "other"),
+  ro: n => {
+    if (n === 1) return "one";
+    const m = n % 100;
+    return (n === 0 || (m >= 1 && m <= 19)) ? "few" : "other";
+  },
+  pl: n => {
+    if (n === 1) return "one";
+    const m10 = n % 10;
+    const m100 = n % 100;
+    return (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) ? "few" : "many";
+  },
+  east_slavic: n => {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return "one";
+    if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "few";
+    return "many";
+  },
+  cs: n => (n === 1 ? "one" : (n >= 2 && n <= 4 ? "few" : "other"))
+};
+
+const BOOT = window.WM_BOOT || { i18n: { lang: "en", meta: { plural: "one_other", dec: "." }, strings: {} }, languages: [] };
+let DICT = BOOT.i18n;
+
+function t(key, params) {
+  let raw = DICT.strings[key];
+  if (raw === undefined) return key;
+  if (raw && typeof raw === "object") {
+    const n = params && params.n !== undefined ? params.n : 0;
+    const rule = I18N_RULES[DICT.meta.plural] || I18N_RULES.one_other;
+    const cat = rule(Math.abs(Math.trunc(Number(n) || 0)));
+    raw = raw[cat] !== undefined ? raw[cat] : (raw.other !== undefined ? raw.other : (raw.many !== undefined ? raw.many : raw.one));
+  }
+  if (!params) return String(raw);
+  return String(raw).replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined && params[k] !== null ? String(params[k]) : m));
+}
+
+/** 99.5 -> "99,5" în limbile cu virgulă. toFixed întâi, separatorul după. */
+function fmtNum(value, digits) {
+  return Number(value).toFixed(digits).replace(".", DICT.meta.dec || ".");
+}
+
+/**
+ * Re-traduce tot markup-ul static. data-i18n = text, -ph = placeholder, -title, -aria.
+ * textContent, nu innerHTML: un pachet de limbă stricat nu poate injecta nimic în pagină.
+ */
+function applyStaticTranslations(root) {
+  const scope = root || document;
+  scope.querySelectorAll("[data-i18n]").forEach(n => { n.textContent = t(n.getAttribute("data-i18n")); });
+  scope.querySelectorAll("[data-i18n-ph]").forEach(n => { n.setAttribute("placeholder", t(n.getAttribute("data-i18n-ph"))); });
+  scope.querySelectorAll("[data-i18n-title]").forEach(n => { n.setAttribute("title", t(n.getAttribute("data-i18n-title"))); });
+  scope.querySelectorAll("[data-i18n-aria]").forEach(n => { n.setAttribute("aria-label", t(n.getAttribute("data-i18n-aria"))); });
+  document.documentElement.lang = DICT.lang;
+  document.title = t("app.title");
+}
+
+function setDictionary(dict) {
+  DICT = dict;
+  applyStaticTranslations();
+}

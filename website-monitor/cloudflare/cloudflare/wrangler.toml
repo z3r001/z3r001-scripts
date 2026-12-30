@@ -1,0 +1,30 @@
+# Website Monitor pe Cloudflare Workers
+# Autor: Călin Cătălin Alexandru (z3r001) | c4talin+github.io@googlemail.com | https://tulceni.ro
+
+name = "website-monitor"
+main = "src/worker.js"
+compatibility_date = "2026-08-01"
+workers_dev = true
+
+# Un singur Durable Object ține setările, stările site-urilor și log-ul. SQLite: merge și pe planul gratuit.
+[[durable_objects.bindings]]
+name = "MONITOR"
+class_name = "Monitor"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Monitor"]
+
+# Cron-ul bate la minut; intervalul ales în panou (1, 5 sau 10 min) hotărăște când rulează de fapt o tură.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+OWNER_EMAIL = "owner@example.com"
+# PUBLIC_URL = "https://monitor.exemplu.ro"   # opțional: adresa panoului, pentru linkurile din alerte
+
+# E-mail (opțional): Cloudflare Email Service. Expeditorul trebuie să fie pe un domeniu adăugat acolo,
+# iar pe planul gratuit destinatarul trebuie să fie o adresă verificată. Fără aceste două, lasă-le comentate.
+# MAIL_FROM = "monitor@exemplu.ro"
+# [[send_email]]
+# name = "EMAIL"

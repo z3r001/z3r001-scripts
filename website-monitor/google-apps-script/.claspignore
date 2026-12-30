@@ -1,0 +1,5 @@
+# Doar sursele urcă în Google. Testele, documentația și unelte rămân pe disc.
+**/**
+!appsscript.json
+!**/*.gs
+!**/*.html

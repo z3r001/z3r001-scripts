@@ -1,0 +1,24 @@
+{
+  "name": "website-monitor-cloudflare",
+  "version": "6.4.0",
+  "private": true,
+  "description": "Website Monitor on Cloudflare Workers: uptime checks with alerts on email, Telegram, Discord, Google Chat and webhooks.",
+  "author": "Călin Cătălin Alexandru (z3r001) <c4talin+github.io@googlemail.com> (https://tulceni.ro)",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node ../tools/build-dist.js && node tools/build-worker.cjs",
+    "bundle": "wrangler deploy --dry-run --outdir build",
+    "test": "npm run bundle && node tests/runtime.test.mjs && node tests/worker.test.mjs",
+    "test:browser": "npm run bundle && node tests/e2e-worker.mjs",
+    "deploy": "wrangler deploy",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
+    "magic-string": "^1.5.3",
+    "miniflare": "^4.20260730.0",
+    "wrangler": "^4.177.0"
+  }
+}
