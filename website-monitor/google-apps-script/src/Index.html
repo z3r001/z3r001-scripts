@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="<?= lang ?>" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Website Monitor</title>
+  <!--
+    Website Monitor v6.4 — panoul
+    Autor: Călin Cătălin Alexandru (tulceni.ro | c4talin+github.io@googlemail.com)
+
+    Pagina e asamblată pe server din bucăți (include): stilurile, apoi markup-ul de aici, apoi
+    modulele JS. Textele din markup sunt în engleză doar ca plasă de siguranță: la pornire,
+    ui/js/I18n le înlocuiește cu limba aleasă, folosind dicționarul injectat în WM_BOOT.
+  -->
+  <?!= include('ui/Styles'); ?>
+  <?!= include('ui/StylesV6'); ?>
+  <?!= include('ui/StylesV61'); ?>
+</head>
+<body>
+  <?!= include('ui/Icons'); ?>
+  <div class="wm-ambient" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="brand-logo" viewBox="0 0 512 512"><use href="#i-brand"></use></svg>
+          <span class="brand-live"></span>
+        </div>
+        <div>
+          <h1 class="brand-title">Website Monitor<span class="version-tag" id="app-version"></span></h1>
+          <a class="brand-by" href="https://z3r001.github.io/" target="_blank" rel="noopener noreferrer">by z3r001.github.io</a>
+          <div class="brand-sub" id="server-clock" data-i18n="ui.loading">Loading...</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" data-i18n-aria="ui.navAria" aria-label="Main sections">
+        <button type="button" class="nav-tab" id="tab-dashboard" aria-current="page" aria-controls="panel-dashboard" data-i18n="ui.tab.dashboard">Dashboard</button>
+        <button type="button" class="nav-tab" id="tab-config" aria-controls="panel-config" data-i18n="ui.tab.settings">Settings</button>
+      </nav>
+
+      <div class="actions-group">
+        <label class="lang-picker">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <select id="lang-select" data-i18n-aria="ui.lang.aria" aria-label="Language"></select>
+        </label>
+        <button type="button" class="btn btn-sm" id="btn-auto-refresh" aria-pressed="false" data-i18n-title="ui.auto.title" title="The dashboard refreshes itself every minute" data-i18n="ui.auto.off">Auto: off</button>
+        <button type="button" class="btn btn-sm" id="btn-theme" data-i18n="ui.theme.dark">Theme: dark</button>
+        <button type="button" class="btn btn-sm" id="btn-refresh" data-i18n="ui.refresh">Refresh</button>
+        <button type="button" class="btn btn-primary" id="btn-run-now" data-i18n="ui.runNow">Check now</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PANOU -->
+    <section id="panel-dashboard" class="view-panel" aria-labelledby="tab-dashboard">
+      <div class="stack-col">
+        <!-- Starea într-o frază: primul lucru pe care îl vezi. Restul panoului e dovada. -->
+        <section class="hero" id="hero" data-state="idle" aria-live="polite" aria-labelledby="hero-title">
+          <div class="hero-radar" aria-hidden="true">
+            <span class="hero-ring"></span><span class="hero-ring"></span>
+            <svg class="hero-glyph"><use id="hero-glyph" href="#i-pulse"></use></svg>
+          </div>
+          <div class="hero-text">
+            <h2 class="hero-title" id="hero-title" data-i18n="ui.loading">Loading...</h2>
+            <p class="hero-sub" id="hero-sub"></p>
+          </div>
+        </section>
+
+        <div class="kpi-grid">
+          <article class="card">
+            <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg><use href="#i-shield"></use></svg></span><div class="kpi-label" data-i18n="kpi.uptime.label">Availability · 7 days</div></div>
+            <div class="kpi-value tabular" id="kpi-uptime">--%</div>
+            <div class="kpi-meta" id="kpi-uptime-meta" data-i18n="kpi.uptime.meta0">All active sites</div>
+          </article>
+          <article class="card">
+            <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg><use href="#i-online"></use></svg></span><div class="kpi-label" data-i18n="kpi.online.label">Sites working</div></div>
+            <div class="kpi-value tabular" id="kpi-online">- / -</div>
+            <div class="kpi-meta" id="kpi-online-meta" data-i18n="ui.loading">Loading...</div>
+          </article>
+          <article class="card">
+            <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg><use href="#i-latency"></use></svg></span><div class="kpi-label" data-i18n="kpi.lat.label">Average response time</div></div>
+            <div class="kpi-value tabular" id="kpi-latency">-- ms</div>
+            <div class="kpi-meta" id="kpi-latency-meta" data-i18n="kpi.lat.meta0">How long a visitor waits for the first byte</div>
+          </article>
+          <article class="card">
+            <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg><use href="#i-timer"></use></svg></span><div class="kpi-label" data-i18n="kpi.eng.label">Automatic checking</div></div>
+            <div class="kpi-value" id="kpi-engine-status" style="font-size:1.25rem;">--</div>
+            <div class="kpi-meta" id="kpi-engine-meta" data-i18n="ui.loading">Loading...</div>
+          </article>
+        </div>
+
+        <section>
+          <div class="section-header">
+            <div>
+              <h2 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-online"></use></svg><span data-i18n="sites.title">Your sites</span></h2>
+              <p class="section-desc" data-i18n="sites.desc">How each site is doing right now.</p>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-jump-add" data-i18n="sites.add">+ Add site</button>
+          </div>
+          <div class="targets-grid" id="targets-cards-grid"></div>
+        </section>
+
+        <article class="card">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-latency"></use></svg><span data-i18n="chart.title">Response time, check by check</span></h2>
+              <p class="section-desc" data-i18n="chart.desc">Hover or tap the chart.</p>
+            </div>
+            <div class="pill-group" id="chart-filter-pills" role="group" data-i18n-aria="chart.filterAria" aria-label="Filter the chart by site"></div>
+          </div>
+          <div class="chart-shell" id="chart-shell">
+            <svg class="chart-svg" id="latency-svg" viewBox="0 0 920 250" preserveAspectRatio="none" role="img" data-i18n-aria="chart.aria" aria-label="Response time chart" aria-describedby="chart-summary"></svg>
+            <p class="sr-only" id="chart-summary"></p>
+            <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-sheets"></use></svg><span data-i18n="log.title">Latest checks</span></h2>
+              <p class="section-desc" data-i18n="log.desc">The latest 30 rows from the spreadsheet.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="log.h.when">When</th>
+                  <th scope="col" data-i18n="log.h.site">Site</th>
+                  <th scope="col" data-i18n="log.h.status">Status</th>
+                  <th scope="col" data-i18n="log.h.code">Code</th>
+                  <th scope="col" data-i18n="log.h.resp">Response</th>
+                  <th scope="col" data-i18n="log.h.what">What happened</th>
+                  <th scope="col" data-i18n="log.h.alert">Alert</th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Subsol discret: mulțumirea stă aici, nu în fața graficelor. Cardul mare e în Setări. -->
+        <footer class="made-with">
+          <span class="made-with-text" data-i18n="don.made">Made with care in Tulcea, Romania</span>
+          <a class="made-with-link" id="footer-donate" href="https://www.paypal.com/donate/?hosted_button_id=N8EEJ3QKF86NC" target="_blank" rel="noopener noreferrer">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.4 2.6h1.8c.8-1.5 2.3-2.6 4.4-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
+            <span data-i18n="don.btn">Donate with PayPal</span>
+          </a>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SETĂRI -->
+    <section id="panel-config" class="view-panel" aria-labelledby="tab-config" hidden>
+      <nav class="cfg-nav" aria-label="Settings sections" data-i18n-aria="grp.nav">
+        <a href="#grp-sites" data-i18n="grp.sites">Sites</a>
+        <a href="#grp-when" data-i18n="grp.when">Checking</a>
+        <a href="#grp-alerts" data-i18n="grp.alerts">Alerts</a>
+        <a href="#grp-history" data-i18n="grp.history">History</a>
+        <a href="#grp-care" data-i18n="grp.care">Maintenance</a>
+      </nav>
+      <section class="cfg-group" id="grp-sites" aria-labelledby="grp-sites-h">
+        <header class="cfg-group-head">
+          <span class="cfg-step" aria-hidden="true">1</span>
+          <div>
+            <h2 class="cfg-group-title" id="grp-sites-h" data-i18n="grp.sitesT">sites</h2>
+            <p class="cfg-group-desc" data-i18n="grp.sitesD">.</p>
+          </div>
+        </header>
+        <div class="cfg-pair">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-document"></use></svg><span data-i18n="cfg.sites.title">Sites</span></h3>
+                <p class="section-desc" data-i18n="cfg.sites.desc">Pause, edit or delete any site.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-new-target" data-i18n="cfg.sites.new">+ New site</button>
+            </div>
+            <div class="stack-col" style="gap:10px;" id="config-targets-list"></div>
+          </article>
+          <article class="card" id="target-editor-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title" id="editor-heading" data-i18n="ed.addTitle">Add a site</h3>
+                <p class="section-desc" data-i18n="ed.desc">Saved the moment you press the button below.</p>
+              </div>
+              <button type="button" class="btn btn-sm" id="btn-cancel-edit" hidden data-i18n="ed.cancel">Cancel</button>
+            </div>
+
+            <form id="target-form" class="form-grid" novalidate>
+              <div>
+                <label class="field-label" for="f-name" data-i18n="ed.name">Short name *</label>
+                <input class="input mono" id="f-name" type="text" data-i18n-ph="ed.namePh" placeholder="e.g. my_site" required maxlength="60">
+                <span class="field-hint" data-i18n="ed.nameHint">Letters, digits, _ or - only.</span>
+              </div>
+              <div>
+                <label class="field-label" for="f-url" data-i18n="ed.url">Site address *</label>
+                <input class="input mono" id="f-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.example.com/" required>
+                <span class="field-hint" data-i18n="ed.urlHint">With http:// or https:// in front.</span>
+              </div>
+              <div>
+                <label class="field-label" for="f-interval" data-i18n="ed.interval">Check every (minutes)</label>
+                <input class="input mono" id="f-interval" type="number" min="1" max="1440" value="10">
+                <span class="field-hint" data-i18n="ed.intervalHint">Default 7.</span>
+              </div>
+              <div>
+                <label class="field-label" for="f-codes" data-i18n="ed.codes">Response codes that mean “working”</label>
+                <input class="input mono" id="f-codes" type="text" value="200" placeholder="200, 204">
+                <span class="field-hint" data-i18n="ed.codesHint">Comma-separated. Usually just 200.</span>
+              </div>
+              <div class="field-full">
+                <label class="field-label" for="f-expected-body" data-i18n="ed.expect">Text that must be on the page (optional)</label>
+                <input class="input" id="f-expected-body" type="text" data-i18n-ph="ed.expectPh" placeholder="E.g. the site name in the footer">
+                <span class="field-hint" data-i18n="ed.expectHint">If the page loads but this text is missing, the site counts as down.</span>
+              </div>
+              <div class="field-full">
+                <label class="field-label" for="f-forbidden-body" data-i18n="ed.forbid">Text that means the page is broken (optional)</label>
+                <input class="input" id="f-forbidden-body" type="text" value="error establishing a database connection, fatal error:, account suspended">
+                <span class="field-hint" data-i18n="ed.forbidHint">Comma-separated.</span>
+              </div>
+              <div class="field-full switch-list">
+                <label class="switch-item"><span data-i18n="ed.enabled">Check this site</span><input type="checkbox" role="switch" id="f-enabled" checked></label>
+                <label class="switch-item"><span data-i18n="ed.ssl">Also check the SSL certificate (recommended)</span><input type="checkbox" role="switch" id="f-ssl" checked></label>
+                <label class="switch-item"><span data-i18n="ed.redir">Follow redirects (301 / 302)</span><input type="checkbox" role="switch" id="f-redirects" checked></label>
+              </div>
+              <div class="field-full" style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-target" data-i18n="ed.add">Add site</button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+      <section class="cfg-group" id="grp-when" aria-labelledby="grp-when-h">
+        <header class="cfg-group-head">
+          <span class="cfg-step" aria-hidden="true">2</span>
+          <div>
+            <h2 class="cfg-group-title" id="grp-when-h" data-i18n="grp.whenT">when</h2>
+            <p class="cfg-group-desc" data-i18n="grp.whenD">.</p>
+          </div>
+        </header>
+        <div class="cfg-single">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-timer"></use></svg><span data-i18n="trg.title">Automatic checking</span></h3>
+                <p class="section-desc" data-i18n="trg.desc">Google starts the script every minute.</p>
+              </div>
+              <span class="badge badge-muted" id="trigger-badge" data-i18n="kpi.eng.off">Off</span>
+            </div>
+            <p class="section-desc" id="monitor-summary"></p>
+            <button type="button" class="btn btn-primary" id="btn-toggle-trigger" data-i18n="trg.start">Start automatic checking</button>
+            <form id="mon-form" class="stack-col mon-form" style="gap:16px;" novalidate>
+              <fieldset class="mon-choices">
+                <legend class="field-label" data-i18n="mon.legend">Check interval</legend>
+                <div class="mon-radios" aria-describedby="mon-interval-hint">
+                  <label class="mon-radio"><input type="radio" name="mon-interval" id="mon-interval-1" value="1"><span data-i18n="mon.m1">1 minute</span></label>
+                  <label class="mon-radio"><input type="radio" name="mon-interval" id="mon-interval-5" value="5"><span data-i18n="mon.m5">5 minutes</span></label>
+                  <label class="mon-radio"><input type="radio" name="mon-interval" id="mon-interval-10" value="10"><span data-i18n="mon.m10">10 minutes</span></label>
+                </div>
+                <span class="field-hint" id="mon-interval-hint" data-i18n="mon.intervalHint">Google gives only 90 minutes of run time a day.</span>
+              </fieldset>
+              <div class="mon-numbers">
+                <div>
+                  <label class="field-label" for="mon-timeout" data-i18n="mon.timeout">Fetch timeout in seconds</label>
+                  <input class="input mono" id="mon-timeout" type="number" inputmode="numeric" min="1" max="30" step="1" value="10" aria-describedby="mon-timeout-hint">
+                  <span class="field-hint" id="mon-timeout-hint" data-i18n="mon.timeoutHint">Between 1 and 30.</span>
+                </div>
+                <div>
+                  <label class="field-label" for="mon-retries" data-i18n="mon.retries">Confirmation re-checks</label>
+                  <input class="input mono" id="mon-retries" type="number" inputmode="numeric" min="0" max="5" step="1" value="2" aria-describedby="mon-retries-hint">
+                  <span class="field-hint" id="mon-retries-hint" data-i18n="mon.retriesHint">Between 0 and 5.</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <button type="submit" class="btn btn-primary" id="btn-save-mon" data-i18n="mon.save">Save settings</button>
+                <a class="btn btn-ghost" id="link-quick-settings" href="#" target="_top" hidden data-i18n="trg.quick">Open quick settings on a separate page</a>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+      <section class="cfg-group" id="grp-alerts" aria-labelledby="grp-alerts-h">
+        <header class="cfg-group-head">
+          <span class="cfg-step" aria-hidden="true">3</span>
+          <div>
+            <h2 class="cfg-group-title" id="grp-alerts-h" data-i18n="grp.alertsT">alerts</h2>
+            <p class="cfg-group-desc" data-i18n="grp.alertsD">.</p>
+          </div>
+        </header>
+        <!-- Serviciile oprite se strâng într-un rând: setările rămân aerisite, iar ce folosești stă la vedere. -->
+        <div class="switch-list collapse-switch">
+          <label class="switch-item"><span><span data-i18n="fold.switch">Fold away services that are off</span><span class="field-hint fold-hint" data-i18n="fold.hint">A service that is off shows only its name and a button that opens it.</span></span><input type="checkbox" role="switch" id="fold-off"></label>
+        </div>
+        <div class="cfg-masonry">
+          <article class="card" id="mail-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-mail"></use></svg><span data-i18n="mailui.title">Email alerts</span></h3>
+                <p class="section-desc" data-i18n="mailui.desc">A short summary at the top, the technical details below.</p>
+              </div>
+              <span class="badge badge-muted" id="mail-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <form id="mail-form" class="stack-col" style="gap:14px;" novalidate>
+              <div class="legend" data-i18n-aria="mailui.legendAria" aria-label="What the email colours mean">
+                <span class="badge badge-down"><span class="badge-dot"></span><span data-i18n="mailui.leg.down">Down</span></span>
+                <span class="badge badge-ssl"><span class="badge-dot"></span><span data-i18n="mailui.leg.ssl">SSL certificate</span></span>
+                <span class="badge badge-content"><span class="badge-dot"></span><span data-i18n="mailui.leg.content">Wrong content</span></span>
+                <span class="badge badge-ok"><span class="badge-dot"></span><span data-i18n="mailui.leg.up">Back up</span></span>
+              </div>
+              <div class="switch-list">
+                <label class="switch-item"><span data-i18n="mailui.enabled">Also send alerts by email</span><input type="checkbox" role="switch" id="mail-enabled"></label>
+              </div>
+              <div>
+                <label class="field-label" for="mail-history" data-i18n="mailui.hist">History in the email</label>
+                <select class="input" id="mail-history">
+                  <option value="link" data-i18n="mailui.hist.link">Link to my Google Sheet (like the original script)</option>
+                  <option value="attach" data-i18n="mailui.hist.attach">Attached CSV files</option>
+                  <option value="both" data-i18n="mailui.hist.both">Both</option>
+                </select>
+                <span class="field-hint" id="mail-history-hint" hidden data-i18n="mailui.hist.noSheet">This script isn't inside a Google Sheet.</span>
+              </div>
+              <div>
+                <label class="field-label" for="mail-to" data-i18n="mailui.to">To</label>
+                <input class="input mono" id="mail-to" type="text" autocomplete="email" inputmode="email" data-i18n-ph="mailui.toPh" placeholder="you@example.com">
+                <span class="field-hint" id="mail-hint" data-i18n="mailui.toHint">Several addresses separated by commas, up to 10.</span>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-mail" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-mail" data-i18n="ui.common.sendTest">Send a test</button>
+              </div>
+            </form>
+          </article>
+          <article class="card" id="tg-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-telegram"></use></svg><span data-i18n="tg.title">Telegram alerts</span></h3>
+                <p class="section-desc" data-i18n="tg.desc">The token stays hidden in the script settings.</p>
+              </div>
+              <span class="badge badge-muted" id="tg-status-badge" data-i18n="tg.badge.off">Not set</span>
+            </div>
+            <form id="telegram-form" class="stack-col" style="gap:14px;" novalidate>
+              <div>
+                <label class="field-label" for="tg-token" data-i18n="tg.token">Bot token (from @BotFather)</label>
+                <div class="input-row">
+                  <input class="input mono" id="tg-token" type="password" autocomplete="off" placeholder="123456789:ABCdefGHIjklMNO...">
+                  <button type="button" class="btn btn-sm" id="btn-toggle-token" data-i18n-aria="tg.showAria" aria-label="Show or hide the token" data-i18n="tg.show">Show</button>
+                </div>
+                <span class="field-hint" id="tg-token-hint" data-i18n="tg.tokenHint">Paste the full token you got from @BotFather.</span>
+              </div>
+              <div>
+                <label class="field-label" for="tg-chat" data-i18n="tg.chat">Chat ID (yours or a group's)</label>
+                <input class="input mono" id="tg-chat" type="text" data-i18n-ph="tg.chatPh" placeholder="e.g. 123456789 or -1001234567890">
+                <span class="field-hint" data-i18n="tg.chatHint">Send /start to the bot before the first test.</span>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-tg" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-tg" data-i18n="ui.common.sendTest">Send a test</button>
+              </div>
+            </form>
+          </article>
+          <!-- Discord: un canal al lui, nu un rând printre webhook-uri. Embed-uri colorate, ping controlat. -->
+          <article class="card" id="dc-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-chat"></use></svg><span data-i18n="dcui.title">Discord</span></h3>
+                <p class="section-desc" data-i18n="dcui.desc">Colored alerts in a Discord channel.</p>
+              </div>
+              <span class="badge badge-muted" id="dc-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <form id="dc-form" class="stack-col" style="gap:14px;" novalidate>
+              <div class="switch-list">
+                <label class="switch-item"><span data-i18n="dcui.enabled">Send alerts to Discord</span><input type="checkbox" role="switch" id="dc-enabled"></label>
+                <label class="switch-item"><span data-i18n="dcui.silent">Recoveries arrive silently</span><input type="checkbox" role="switch" id="dc-silent"></label>
+              </div>
+              <div>
+                <label class="field-label" for="dc-url" data-i18n="dcui.url">Channel webhook address</label>
+                <input class="input mono" id="dc-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" data-i18n-ph="dcui.urlPh" placeholder="https://discord.com/api/webhooks/…">
+                <span class="field-hint" id="dc-url-hint" data-i18n="dcui.howTo">Discord → channel settings → Integrations → Webhooks → Copy URL.</span>
+              </div>
+              <div class="cw-url-row dc-mention-row">
+                <div>
+                  <label class="field-label" for="dc-mention" data-i18n="dcui.mention">Ping on problems</label>
+                  <select class="input" id="dc-mention">
+                    <option value="none" data-i18n="dcui.m.none">Nobody</option>
+                    <option value="here" data-i18n="dcui.m.here">@here</option>
+                    <option value="everyone" data-i18n="dcui.m.everyone">@everyone</option>
+                    <option value="role" data-i18n="dcui.m.role">A role</option>
+                    <option value="user" data-i18n="dcui.m.user">A person</option>
+                  </select>
+                </div>
+                <div id="dc-mention-id-box" hidden>
+                  <label class="field-label" for="dc-mention-id" data-i18n="dcui.mentionId">Role or user ID</label>
+                  <input class="input mono" id="dc-mention-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="20" placeholder="123456789012345678">
+                </div>
+              </div>
+              <span class="field-hint" data-i18n="dcui.mentionHint">Only problems ping. Recoveries never do.</span>
+              <details class="cw-advanced">
+                <summary data-i18n="cwui.advanced">Advanced</summary>
+                <div class="stack-col" style="gap:8px; margin-top:10px;">
+                  <label class="field-label" for="dc-thread" data-i18n="dcui.thread">Thread ID (optional)</label>
+                  <input class="input mono" id="dc-thread" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="20" placeholder="123456789012345678">
+                  <span class="field-hint" data-i18n="dcui.threadHint">Required for forum channels.</span>
+                </div>
+              </details>
+              <p class="field-hint dc-dup" id="dc-dup-hint" data-i18n="dcui.dupHint" hidden>This address is also in the webhook list.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-dc" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-dc" data-i18n="ui.common.sendTest">Send a test</button>
+              </div>
+            </form>
+          </article>
+          <!-- Google Chat: un canal al lui, ca Discord. Fiecare site are firul lui de discuție în spațiu. -->
+          <article class="card" id="gc-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-chat"></use></svg><span data-i18n="gcui.title">Google Chat</span></h3>
+                <p class="section-desc" data-i18n="gcui.desc">Alerts in a Google Chat space.</p>
+              </div>
+              <span class="badge badge-muted" id="gc-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <form id="gc-form" class="stack-col" style="gap:14px;" novalidate>
+              <p class="field-hint gc-workspace" data-i18n="gcui.workspace">Works only on Google Workspace Business or Enterprise accounts.</p>
+              <div class="switch-list">
+                <label class="switch-item"><span data-i18n="gcui.enabled">Send alerts to Google Chat</span><input type="checkbox" role="switch" id="gc-enabled"></label>
+                <label class="switch-item"><span data-i18n="gcui.thread">Each site in its own thread</span><input type="checkbox" role="switch" id="gc-thread" checked></label>
+              </div>
+              <div>
+                <label class="field-label" for="gc-url" data-i18n="gcui.url">Space webhook address</label>
+                <input class="input mono" id="gc-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" data-i18n-ph="gcui.urlPh" placeholder="https://chat.googleapis.com/v1/spaces/…/messages?key=…&amp;token=…" aria-describedby="gc-url-hint">
+                <span class="field-hint" id="gc-url-hint" data-i18n="gcui.howTo">Google Chat → your space → Apps &amp; integrations → Add webhooks → Copy link.</span>
+              </div>
+              <p class="field-hint dc-dup" id="gc-dup-hint" data-i18n="gcui.dupHint" hidden>This address is also in the webhook list.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-gc" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-gc" data-i18n="ui.common.sendTest">Send a test</button>
+              </div>
+            </form>
+          </article>
+          <!-- Webhook-uri: o listă de rânduri preset + adresă, construită din ui/js/Settings -->
+          <article class="card" id="hook-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-webhook"></use></svg><span data-i18n="hookui.title">Webhooks</span></h3>
+                <p class="section-desc" data-i18n="hookui.desc">Sends every alert to an automation service.</p>
+              </div>
+              <span class="badge badge-muted" id="hook-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <form id="hook-form" class="stack-col" style="gap:14px;" novalidate>
+              <div class="hook-logos" aria-hidden="true">
+                <span>IFTTT</span><span>Make</span><span>Zapier</span><span>n8n</span><span>Home Assistant</span><span>Slack</span><span>Google Chat</span><span>Discord</span><span>ntfy</span>
+              </div>
+              <!-- Siglele de mai sus sunt doar decor; aici spunem în cuvinte ce face fiecare serviciu, ca să știi ce alegi. -->
+              <p class="field-hint hook-uses" id="hook-uses" data-i18n="hookui.uses">What you can connect it to: IFTTT, Make, Zapier, n8n, Home Assistant, Slack, Google Chat, Discord, ntfy.</p>
+              <div class="switch-list">
+                <label class="switch-item"><span data-i18n="hookui.enabled">Send alerts to webhooks</span><input type="checkbox" role="switch" id="hook-enabled"></label>
+              </div>
+              <div id="hook-rows" class="stack-col" style="gap:10px;"></div>
+              <div>
+                <button type="button" class="btn btn-sm" id="btn-add-hook" data-i18n="hookui.add">+ Add webhook</button>
+              </div>
+              <span class="field-hint" data-i18n="hookui.hint">Webhook addresses contain secret keys.</span>
+              <div>
+                <label class="field-label" for="hook-secret" data-i18n="hookui.secret">Signing secret (optional)</label>
+                <input class="input mono" id="hook-secret" type="password" autocomplete="off" data-i18n-ph="hookui.secretPh" placeholder="at least 16 characters">
+                <span class="field-hint" id="hook-secret-hint" data-i18n="hookui.secretHint">Adds an X-WM-Signature header.</span>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-hooks" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-hooks" data-i18n="ui.common.sendTest">Send a test</button>
+              </div>
+            </form>
+          </article>
+          <!-- Webhook custom: o singură adresă lipită de tine, cu metodă, șablon și antet opțional -->
+          <article class="card" id="cw-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-json"></use></svg><span data-i18n="cwui.title">Custom webhook</span></h3>
+                <p class="section-desc" data-i18n="cwui.desc">Paste any address and Website Monitor will call it on every alert.</p>
+              </div>
+              <span class="badge badge-muted" id="cw-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <!-- Lista de webhook-uri custom. Fiecare rând e o copie a <template>-ului de mai jos:
+                 un formular al lui, cu Salvează / Test / Șterge proprii. ID-urile nu se repetă,
+                 pentru că în copie nu există id-uri, doar data-role. -->
+            <div id="cw-list" class="stack-col cw-list"></div>
+            <p class="field-hint cw-empty" id="cw-empty" data-i18n="cwui.empty" hidden>No custom webhook yet.</p>
+            <button type="button" class="btn cw-add" id="btn-add-cw" data-i18n="cwui.add">+ Add another webhook</button>
+            <template id="cw-item-template">
+              <form class="cw-item stack-col" novalidate>
+                <div class="cw-item-head">
+                  <span class="cw-item-num" data-role="num">1</span>
+                  <input class="input cw-label" data-role="label" type="text" maxlength="40" autocomplete="off" data-i18n-ph="cwui.labelPh" data-i18n-aria="cwui.label" placeholder="e.g. Node-RED" aria-label="Name">
+                  <span class="badge badge-muted" data-role="badge">Off</span>
+                </div>
+                <div class="switch-list">
+                  <label class="switch-item"><span data-i18n="cwui.enabled">Use custom webhook</span><input type="checkbox" role="switch" data-role="enabled"></label>
+                </div>
+                <div class="cw-url-row">
+                  <div>
+                    <label class="field-label" data-i18n="cwui.method">Method</label>
+                    <select class="input mono" data-role="method" data-i18n-aria="cwui.method" aria-label="Method">
+                      <option value="POST">POST</option>
+                      <option value="PUT">PUT</option>
+                      <option value="GET">GET</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-label" data-i18n="cwui.url">Webhook address</label>
+                    <input class="input mono" data-role="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" data-i18n-aria="cwui.url" aria-label="Webhook address">
+                  </div>
+                </div>
+                <span class="field-hint" data-role="url-hint" hidden></span>
+                <div data-role="body-block">
+                  <label class="field-label" data-i18n="cwui.template">Request body (optional)</label>
+                  <textarea class="textarea mono cw-body" data-role="template" rows="5" spellcheck="false" data-i18n-ph="cwui.templatePh" data-i18n-aria="cwui.template" placeholder="Empty = standard JSON." aria-label="Request body"></textarea>
+                  <span class="field-hint" data-i18n="cwui.templateHint">Starts with { or [ → sent as JSON.</span>
+                </div>
+                <p class="field-hint" data-role="get-hint" data-i18n="cwui.getHint" hidden>GET has no body.</p>
+                <div>
+                  <span class="field-label" data-i18n="cwui.fields">Fields — tap to insert</span>
+                  <div class="cw-fields" data-role="fields" role="group" data-i18n-aria="cwui.fields" aria-label="Fields"></div>
+                </div>
+                <details class="cw-advanced">
+                  <summary data-i18n="cwui.advanced">Advanced</summary>
+                  <div class="stack-col" style="gap:10px; margin-top:10px;">
+                    <span class="field-label" data-i18n="cwui.header">Extra header (optional)</span>
+                    <div class="cw-header-row">
+                      <input class="input mono" data-role="header-name" type="text" autocomplete="off" spellcheck="false" maxlength="64" data-i18n-ph="cwui.headerName" data-i18n-aria="cwui.headerName" placeholder="Header name" aria-label="Header name">
+                      <input class="input mono" data-role="header-value" type="password" autocomplete="off" spellcheck="false" maxlength="1024" data-i18n-ph="cwui.headerValue" data-i18n-aria="cwui.headerValue" placeholder="Header value" aria-label="Header value">
+                    </div>
+                    <span class="field-hint" data-role="header-hint" data-i18n="cwui.headerHint">Use it for a token your server expects.</span>
+                    <span class="field-hint" data-i18n="cwui.signHint">Signed with the same secret as the webhooks above.</span>
+                  </div>
+                </details>
+                <div class="cw-actions">
+                  <button type="submit" class="btn btn-primary" data-role="save" data-i18n="ui.common.save">Save</button>
+                  <button type="button" class="btn" data-role="test" data-i18n="ui.common.sendTest">Send a test</button>
+                  <button type="button" class="btn btn-ghost-danger" data-role="delete" data-i18n="cwui.delete">Delete</button>
+                </div>
+              </form>
+            </template>
+          </article>
+        </div>
+      </section>
+      <section class="cfg-group" id="grp-history" aria-labelledby="grp-history-h">
+        <header class="cfg-group-head">
+          <span class="cfg-step" aria-hidden="true">4</span>
+          <div>
+            <h2 class="cfg-group-title" id="grp-history-h" data-i18n="grp.historyT">history</h2>
+            <p class="cfg-group-desc" data-i18n="grp.historyD">.</p>
+          </div>
+        </header>
+        <div class="cfg-single">
+          <article class="card" id="cal-card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-calendar"></use></svg><span data-i18n="calui.title">Incidents in Google Calendar</span></h3>
+                <p class="section-desc" data-i18n="calui.desc">Every confirmed outage becomes a red block.</p>
+              </div>
+              <span class="badge badge-muted" id="cal-status-badge" data-i18n="ui.common.off">Off</span>
+            </div>
+            <form id="calendar-form" class="stack-col" style="gap:14px;" novalidate>
+              <div class="switch-list">
+                <label class="switch-item"><span data-i18n="calui.enabled">Put incidents in Google Calendar</span><input type="checkbox" role="switch" id="cal-enabled"></label>
+              </div>
+              <div>
+                <label class="field-label" for="cal-mode" data-i18n="calui.which">Which calendar</label>
+                <select class="input" id="cal-mode">
+                  <option value="dedicated" data-i18n="calui.optDedicated">Dedicated calendar (recommended)</option>
+                  <option value="default" data-i18n="calui.optDefault">My main calendar</option>
+                  <option value="custom" data-i18n="calui.optCustom">Another calendar (by ID)</option>
+                </select>
+                <span class="field-hint" id="cal-target-hint" data-i18n="calui.hint">The dedicated calendar is created automatically.</span>
+              </div>
+              <div id="cal-custom-box" hidden>
+                <label class="field-label" for="cal-custom-id" data-i18n="calui.id">Calendar ID</label>
+                <input class="input mono" id="cal-custom-id" type="text" autocomplete="off" placeholder="abc123@group.calendar.google.com">
+                <span class="field-hint" data-i18n="calui.idHint">Google Calendar → Calendar settings → Integrate calendar.</span>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="btn-save-cal" data-i18n="ui.common.save">Save</button>
+                <button type="button" class="btn" id="btn-test-cal" data-i18n="calui.test">Create a test event</button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+      <section class="cfg-group" id="grp-care" aria-labelledby="grp-care-h">
+        <header class="cfg-group-head">
+          <span class="cfg-step" aria-hidden="true">5</span>
+          <div>
+            <h2 class="cfg-group-title" id="grp-care-h" data-i18n="grp.careT">care</h2>
+            <p class="cfg-group-desc" data-i18n="grp.careD">.</p>
+          </div>
+        </header>
+        <div class="cfg-masonry">
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-document"></use></svg><span data-i18n="bk.title">Backup</span></h3>
+                <p class="section-desc" data-i18n="bk.desc">Save the site list as JSON text, or put it back.</p>
+              </div>
+            </div>
+            <div class="stack-col" style="gap:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" id="btn-export-json" data-i18n="bk.copy">Copy list</button>
+                <button type="button" class="btn btn-sm" id="btn-toggle-import" data-i18n="bk.paste">Paste a list</button>
+              </div>
+              <div id="import-box" class="stack-col" style="gap:8px;" hidden>
+                <textarea class="textarea mono" id="import-json-text" placeholder='[{"name":"my_site","url":"https://www.example.com/"}]'></textarea>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-apply-import" data-i18n="bk.apply">Replace the list with this</button>
+              </div>
+            </div>
+          </article>
+          <article class="card">
+            <div class="section-header">
+              <div>
+                <h3 class="section-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-warning"></use></svg><span data-i18n="rst.title">Reset counters</span></h3>
+                <p class="section-desc" data-i18n="rst.desc">Clears the error counters.</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-danger" id="btn-reset-states" data-i18n="rst.btn">Reset counters</button>
+          </article>
+          <!--
+            Cardul de susținere. Labnol avea un buton PayPal GIF din 2010; aici e o ilustrație vectorială
+            proprie: pulsul din logo se transformă într-o inimă. Fără imagini externe (CSP curat, merge offline
+            în editor), fără sigla PayPal (e marca lor; textul e suficient). Linkul e exact butonul găzduit al lui Călin.
+          -->
+          <article class="card donate-card" aria-labelledby="donate-title">
+            <div class="donate-art" aria-hidden="true">
+              <svg viewBox="0 0 220 120" width="100%" height="100%">
+                <defs>
+                  <linearGradient id="dg-stroke" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#34D399"/>
+                    <stop offset="0.55" stop-color="#2DD4BF"/>
+                    <stop offset="1" stop-color="#38BDF8"/>
+                  </linearGradient>
+                  <radialGradient id="dg-glow" cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0" stop-color="#34D399" stop-opacity="0.35"/>
+                    <stop offset="1" stop-color="#34D399" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <circle cx="110" cy="60" r="58" fill="url(#dg-glow)" class="donate-glow"/>
+                <g class="donate-grid" stroke="currentColor" stroke-opacity="0.08" stroke-width="1">
+                  <path d="M0 30H220M0 60H220M0 90H220M30 0V120M70 0V120M110 0V120M150 0V120M190 0V120"/>
+                </g>
+                <!-- Linia de puls intră din stânga, desenează inima, iese în dreapta: monitorul „bate” pentru tine. -->
+                <path class="donate-pulse" pathLength="1000" fill="none" stroke="url(#dg-stroke)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 66 H46 L54 50 L62 80 L70 60 L78 66 H84 L89 58 L110 88 L131 58
+                     C137 43 121 30 110 45 C99 30 83 43 89 58
+                     M131 58 L136 66 H142 L148 52 L156 78 L163 66 H216"/>
+                <circle class="donate-dot" cx="216" cy="66" r="5" fill="#38BDF8"/>
+              </svg>
+            </div>
+            <div class="donate-body">
+              <h3 class="section-title" id="donate-title" data-i18n="don.title">Like Website Monitor?</h3>
+              <p class="section-desc" data-i18n="don.body">It's free, ad-free, and built by one person in Tulcea in his spare time.</p>
+              <a class="donate-btn" id="donate-btn" href="https://www.paypal.com/donate/?hosted_button_id=N8EEJ3QKF86NC" target="_blank" rel="noopener noreferrer">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.4 2.6h1.8c.8-1.5 2.3-2.6 4.4-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
+                <span data-i18n="don.btn">Donate with PayPal</span>
+                <svg aria-hidden="true" class="donate-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+              </a>
+              <span class="donate-note" data-i18n="don.note">Opens PayPal in a new tab.</span>
+            </div>
+          </article>
+          <!-- Despre autor: o frază la vedere, restul după „Citește mai mult”, ca la profilurile de pe tulceni.ro. -->
+          <article class="card about-card" aria-labelledby="about-title">
+            <h3 class="section-title" id="about-title"><svg class="wm-icon" aria-hidden="true"><use href="#i-document"></use></svg><span data-i18n="about.title">About the author</span></h3>
+            <p class="about-brand">Website Monitor by <a href="https://z3r001.github.io/" target="_blank" rel="noopener noreferrer">z3r001.github.io</a></p>
+            <p class="about-lead" data-i18n="about.lead">Călin Cătălin Alexandru (z3r001) is a systems architect and self-taught programmer from Tulcea.</p>
+            <div class="about-more" id="about-more" hidden>
+              <p data-i18n="about.p1">He writes C, C++, Python, PHP and JavaScript.</p>
+              <p data-i18n="about.p2">Website Monitor started from his own need.</p>
+              <p class="about-motto" data-i18n="about.motto">“Tactics without strategy is the noise before defeat.” — Sun Tzu</p>
+              <p class="about-links"><a href="https://www.tulceni.ro/" target="_blank" rel="noopener noreferrer">tulceni.ro</a> · <a href="https://github.com/z3r001" target="_blank" rel="noopener noreferrer">GitHub: z3r001</a></p>
+            </div>
+            <button type="button" class="btn btn-sm about-toggle" id="about-toggle" aria-expanded="false" aria-controls="about-more" data-i18n="about.more">Read more</button>
+          </article>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Datele de pornire: limba + dicționarul, injectate de server (80_WebApp.buildUiBootJson). -->
+  <script>window.WM_BOOT = <?!= bootJson ?>;</script>
+  <script>
+    (function () {
+      "use strict";
+      // Modulele de mai jos sunt bucăți ale aceluiași scope: împart `state`, `el` și funcțiile.
+      // Ordinea contează doar pentru constante; funcțiile sunt ridicate (hoisted) oricum.
+      <?!= include('ui/js/I18n'); ?>
+      <?!= include('ui/js/Core'); ?>
+      <?!= include('ui/js/Chart'); ?>
+      <?!= include('ui/js/Dashboard'); ?>
+      <?!= include('ui/js/Settings'); ?>
+      <?!= include('ui/js/Main'); ?>
+    })();
+  </script>
+</body>
+</html>
