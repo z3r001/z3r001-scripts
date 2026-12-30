@@ -156,7 +156,7 @@ await check("un site care tace e oprit la timeout-ul din setări și raportat ca
 await check("Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de Google", async () => {
   await api2("apiSaveTargets", [{ name: "picat", url: "https://picat.example.ro/", pollingIntervalMinutes: 1, enabled: true }]);
   await api2("saveMonitorSettings", { intervalMinutes: 1, fetchTimeoutSeconds: 5, confirmationRetries: 0 });
-  await api2("apiSaveGoogleChat", { enabled: true, url: "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456" });
+  await api2("apiSaveGoogleChat", { enabled: true, url: "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456" });
   const n0 = seen.length;
   sites["picat.example.ro"] = 503;
   await api2("apiRunManualCheck");

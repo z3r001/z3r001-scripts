@@ -214,7 +214,7 @@ async function axe(page) {
     const note = await page.locator("#gc-card .gc-workspace").innerText();
     if (!/Workspace/.test(note)) throw new Error(note);
     await page.check("#gc-enabled");
-    await page.fill("#gc-url", "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456");
+    await page.fill("#gc-url", "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456");
     await page.click("#btn-save-gc");
     await page.waitForFunction(() => document.getElementById("gc-url").value === "" && /••••/.test(document.getElementById("gc-url").placeholder), null, { timeout: 5000 });
     const badge = await page.locator("#gc-status-badge").innerText();

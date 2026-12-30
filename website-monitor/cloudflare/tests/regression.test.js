@@ -304,7 +304,7 @@ test("B1", "Nimic din ce pleacă în afară nu poartă versiunea sau tulceni.ro"
     WM_V6_HOOKS_ENABLED: "true", WM_V6_HOOKS_SECRET: "secret-de-test-1234",
     WM_V6_HOOKS_JSON: JSON.stringify([{ preset: "generic", url: "https://hook.example.ro/g" }, { preset: "ntfy", url: "https://ntfy.sh/wm-test" }, { preset: "slack", url: "https://hooks.slack.com/services/T/B/x" }]),
     WM_V62_DISCORD_JSON: JSON.stringify({ enabled: true, url: "https://discord.com/api/webhooks/1/abc" }),
-    WM_V64_GCHAT_JSON: JSON.stringify({ enabled: true, url: "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456" }),
+    WM_V64_GCHAT_JSON: JSON.stringify({ enabled: true, url: "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456" }),
     WM_V62_CW_INDEX: JSON.stringify(["cw0001"]),
     WM_V62_CW_cw0001: JSON.stringify({ id: "cw0001", enabled: true, method: "POST", url: "https://cw.example.ro/x", template: "", headerName: "", headerValue: "" })
   }) });
@@ -355,8 +355,8 @@ test("R1", "Alerta de revenire pleacă și după 14 ore în care scriptul n-a ru
 
 test("G1", "Google Chat: adresa se validează și se curăță; tokenul nu ajunge în panou", () => {
   const sim = createSim(CODE, { props: baseProps([site("g", 1)]) });
-  const good = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456-xyz%3D";
-  const bad = ["https://chat.google.com/v1/spaces/AAAAbcdEFgh/messages?key=x&token=y", "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm", "http://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEf&token=abcDEF123ghiJKL"];
+  const good = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456-xyz%3D";
+  const bad = ["https://chat.google.com/v1/spaces/AAAAbcdEFgh/messages?key=x&token=y", "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890", "http://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL"];
   const refused = bad.map(u => { try { sim.ctx.apiSaveGoogleChat({ enabled: true, url: u }); return "acceptat"; } catch (_) { return "respins"; } });
   sim.ctx.apiSaveGoogleChat({ enabled: true, url: `${good}&messageReplyOption=REPLY_MESSAGE_OR_FAIL` });
   const stored = JSON.parse(sim.props.WM_V64_GCHAT_JSON);
@@ -366,7 +366,7 @@ test("G1", "Google Chat: adresa se validează și se curăță; tokenul nu ajung
 });
 
 test("G2", "Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de Google", () => {
-  const url = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456";
+  const url = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456";
   const sim = createSim(CODE, { props: baseProps([site("a", 1), site("b", 1)], { TELEGRAM_BOT_TOKEN: "", WM_V64_GCHAT_JSON: JSON.stringify({ enabled: true, url, threadPerSite: true }) }) });
   let down = true;
   sim.fetchHandler = u => (u.includes("example.ro") ? (down ? makeResponse(503, "x") : makeResponse(200, "ok")) : makeResponse(200, '{"name":"spaces/x/messages/y"}'));
@@ -383,10 +383,10 @@ test("G2", "Google Chat: un mesaj pe site, în firul lui, cu formatul cerut de G
 });
 
 test("G3", "Google Chat pus și pe card, și în lista de webhook-uri: pleacă o singură dată", () => {
-  const url = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456";
+  const url = "https://chat.googleapis.com/v1/spaces/AAAAbcdEFgh/messages?key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456";
   const sim = createSim(CODE, { props: baseProps([site("d", 1)], { TELEGRAM_BOT_TOKEN: "",
     WM_V64_GCHAT_JSON: JSON.stringify({ enabled: true, url }),
-    WM_V6_HOOKS_ENABLED: "true", WM_V6_HOOKS_JSON: JSON.stringify([{ preset: "gchat", url: url.replace("key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=abcDEF123ghiJKL456", "token=abcDEF123ghiJKL456&key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI") }]) }) });
+    WM_V6_HOOKS_ENABLED: "true", WM_V6_HOOKS_JSON: JSON.stringify([{ preset: "gchat", url: url.replace("key=TEST-KEY-1234567890&token=abcDEF123ghiJKL456", "token=abcDEF123ghiJKL456&key=TEST-KEY-1234567890") }]) }) });
   sim.fetchHandler = u => (u.includes("example.ro") ? makeResponse(503, "x") : makeResponse(200, "{}"));
   for (let m = 0; m < 3; m++) { sim.ctx.executeBatch(TRIGGER_EVENT()); sim.now += minute; }
   const n = sim.fetchCalls.filter(c => c.url.startsWith("https://chat.googleapis.com/")).length;
